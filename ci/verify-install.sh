@@ -54,11 +54,7 @@ check "platformtheme plugin is installed" \
   'ls /usr/lib/qt6/plugins/platformthemes/ 2>/dev/null | grep -q cutefish || \
    ls /usr/lib/qt/plugins/platformthemes/ 2>/dev/null | grep -q cutefish'
 
-echo "arke"
-check "arke binary is on PATH" 'command -v arke'
-check "arke --version reports a version" 'arke --version 2>/dev/null | grep -q "^arke "'
-check "arke desktop entry installed" '[ -f /usr/share/applications/io.github.koimsurai.Arke.desktop ]'
-check "arke reports itself as package-managed" 'grep -qx archlinux /usr/share/arke/packaged-by'
+check "file manager is installed" 'pacman -Q cutefish-filemanager'
 
 echo "libraries the desktop links"
 # The build container disables every pacman hook, including the one that
@@ -68,13 +64,14 @@ ldconfig >/dev/null 2>&1 || true
 # ldd on every binary of the desktop, not just one of them: a single
 # unresolved library is a crash on the first launch, not a warning.
 missing=0
-for bin in /usr/bin/cutefish-* /usr/lib/cutefish-core/* /usr/bin/arke /usr/bin/arke-video-host; do
+for bin in /usr/bin/cutefish-* /usr/lib/cutefish-core/*; do
   [ -f "$bin" ] || continue
   case "$bin" in *.so) continue ;; esac
   # ldd only speaks ELF: a shell wrapper such as cutefish-wayland-session
   # is a script, not a binary, and ldd fails on it by design.
   head -c 2 "$bin" 2>/dev/null | grep -q "^#!" && continue
-  if ! ldd "$bin" >/dev/null 2>&1; then
+  if ! links=$(LC_ALL=C ldd "$bin" 2>&1) || [[ $links == *"not found"* ]]; then
+    printf '%s\n' "$links"
     printf '  FAIL  %s does not run\n' "$bin"
     fail=$((fail+1))
     missing=$((missing+1))

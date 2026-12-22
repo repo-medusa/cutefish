@@ -1,208 +1,113 @@
-name: build packages
-
-# Builds the Cutefish packages in an Arch Linux container, caches the
-# resulting pacman repository between runs, and publishes it to GitHub Pages.
-#
-# Nothing here runs on push: a full run compiles Skia and PDFium from source
-# and takes about an hour, which is not something every commit should cost.
-# Trigger it by hand with `gh workflow run`.
-
+name: Build and publish Cutefish
 on:
-  # Any push to main rebuilds what changed and publishes it: the cache
-  # reuses every package that did not change, so a small commit costs a
-  # small build, not another hour of Skia.
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      packages:
-        description: "Space separated package names; empty builds everything"
-        required: false
-        type: string
-        default: ""
+  schedule:
+    - cron: '23 3 * * *'
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
+permissions: {}
 concurrency:
-  group: build-packages
+  group: cutefish-main
   cancel-in-progress: false
 
 jobs:
-  build:
+  prepare:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 355
-
-    env:
-      CUTFISH_GPG_KEY_B64: "LS0tLS1CRUdJTiBQR1AgUFJJVkFURSBLRVkgQkxPQ0stLS0tLQoKbFFjWUJHc1QwaThCRUFDK1E3K2RwQlZPTjh6VGZNajUrc2RzZEVnNDZRNXVycXRsL09uYkJSbm82cFduUlpHdgpzc0NiRGVUU2tBdWhDSDJLTkN4dXZXa2ZMQVdUWit0alBPZEZXT2RhbHltcWhBUjhadHRkR2pIaEVTSkI2ZkY3ClZjVjA3cDBPd1JLNzNaLzRwZ2k3dUEyd0ZFZkZaaUE5UHFJMmc0MGVLdmswRld0TzhZT3NiRUlTUmwzVWl5bTkKZlRnMmRDdkJQNTkwRFU1dmVCMHRlbExBZVhIZDA0UFVsclpqVjBoWWtURVVLaVFHeVR1Q2lRdmJLYWQ5aytORQpNVFhkTlkvdm1KVVFHN0FnMjBnSFlCR0E2MWlSVG5mb1ZQMGw3eUt4YmVpQkVodnFabVVYNlcvNkE3RUt0RFM0CkFidEZzbG83Q09XSG1HVjhLQnRyaFMvQ01VZHlocDlxSi9mSkhNWnFGRkFBbHVWaGw0dEtta3Joc253eVhVK1oKTm1Zc1BGTTJnbEQ1ZUFYcll1TGo2dzlwQUZseTZUN3AzMGVselF2a2luTzZnd3lGUjFLNFA2ckJGQ3FuZGFCNgo1cWx3SG94aGRhckJtaTg2YzdsblRPRkhuS0NUL2IzSmdFdmNEcjh6dzZlTHUvQU5ESHExb0xiTGdXZEpVRGJUCkhZbXExdXJtNHpBdjhnTlpIWFNrNWMzdFJ4Q3o1WUVNSktSd1VON21NdXh6bW9ZQUJUYjQ5bTF1RFZWbkpHTlYKa0IxY1loQ2lWL2YwRWxRQkUvaWtCdndKcU54Q25mMjdsK1U5blpzRFdDcFJRbTlKSFJ0enU5dFk2cDlxMzQvOApGUmNhZnFucElRZ0Q3RkQ5M0hndkNVVEJYZ01HdWtUaUxWRVhIK2E0a2FOU29GM0hBYkdHeXlibUN3QVJBUUFCCkFBLy9RSjMrcWptck9MVFB2Zld2eGVKTEwwU3dzSTlLSlFIeVdRRlRwTnd2S0FEZmtYOFprdHU0K1EvM2FpR2MKcVhTYU9rRXM0L0UxRGU2aitDTi9lR1ViUUZ5SXVpWURjeE5CK01QdjlVY3JzSDNpcmhNWFBhVnNHYUhlT2tBTgpManQvRkhIREhvbk1NRVE2K2NvTTRlL3ZKR2Q2R2toSytVcmE5bVVrckg3WjA1NE5TTjE0Y0EvaWN1L3lXai9TCjFoV2MwVk93U1IwMWxJUEtUYVdEck1RQXJtMWF0eVdjVHZaZTVPVWI3bUcvNG85YmdGVWxCcWhWM0VwUUYzV3gKRGxidzhyKzJUemJyeXVaaTNucVJVNWpsbnFnQUZ0VTJkUHRpK3JFSzNWdWMrWUtlY24yd045dnlyNkY2Ym5rLwpodFVWaGx5U3Iybjh4YzE1citZVHB2aHErTThCRGFzY0lPVDZ6U1R4MzBpMGVzM2xmVXh4bXFMZjFQZVRLOHRLCk1mbVZMYXZMalRlZzFqeG5WV1hDcHRVT0dkNmE0ZWdJWEQzd3cwZXhHY0t6UmtJd0JpSEl2TWpuZkl6aGQwZ04KckFNdzl1aGxHTlo0cXVHS3NuU052SmY4dkxRR2ZwZzJTd0lueEpacFpEY25rWXp1MFZ0Y3NzQXAwcmh2amphYgpYU0owQVlDNVpyMm8vYmFvOWc3TDV6R1R2RXUrSlZwN2ZJb0lyek9WU0RWcWlRTklqdHIrU1dlVld0eGNqd1BsCnNhTk9ncSsrN2QwRmtCeVhIRDZnQlJYZVlva2hJQmxBVkd6M0ZUWVFiRmFuRjBMaTBlYUhKR0owNmpsV3ljMXAKYThwUjIza1BRYXhJcWpTeVVDa0JIZXRTOHhpUmhMUmhaMjBjejZucngxNkJ3T1VJQU5zcWhkcVo4cCtnTTJ5WgpiM2ZzSEhNVXR2dUVLM1V0N2NrMlEwaHRYc2pneFBuRXpuR1JwZGpWeHhZMVBycTFaVDBsRjdBUm0yOHRSWURsCktlY2FRWDJObHhHQnM4aDBWL1pIcnpNZm13Q3hrZ1VURG1VNll0SmpYQmxOTUZzc2x0TzNuMlVEem5ORXZsaysKU1JCRlhZc29yL2NFZGsreE5yb0xYN3d2STdVZzZCZDNwenFNbU5GWnlUR3VzVVhiakY5V0RiRGU4blpQWm42bQp4a1RRRmF1ZmRKQ3RWcGo3NU82THcxRzJJTWd2MGxHbjZaRTdlZ2xVQTIwNElpUkJZcTlZRWJBdFY0c1FkVEFSCkNvbGJqaVYva1Rzb2VicmVDOE8ybWZCRmV5UUtHME9PN0tMSkRXcVQramgvaGxvQk1GbkZHY0c4Y09vRU93WmQKUGlvd1FMVUlBTjQ5d2wrNkM2MEJ5a3VaRnJOdFY5VkJ6TTI0NitmMnMvNG1lWnpvWG1DWkZEUWpUN0JGLzJqQgoxYXFua3lwRDh2OXM0RGtVYmdLM21DWTF4MldaN0s3SzdlWks3U3Q5SVZxK1dTODZGMnl5bFFIbElIb0FBVkZTCkIrQWM2OTVqYlhSMG5WeVdmS0lYanh1YVl0YkhXZGJ1dTd5UFJEdHgyLy9SQzZnRE1pTmZQMVZPSzZ0aWdoWGkKd05EZE1nb1BrMmlXK1hudHVaTVRkQlFoOU10L0dpdTg3WEpXUktUM0RmalhwcEFhWkNkdTRYdE5ZVTRHcWFCNQpDYVd2SEhESnVGUGF3aklZbml1b252aGhQUnErUDEwSjJZdlRHbTFra1FsTTFsYmhQZHR5MTJnMXpRQm9PWS8rCnlhcXBoUVVFdGJJZzVJSVJmM1BteVBZWXV1Z2lnNzhIL1JyaHM2dXdNbkR3UjhOajUrMUtBd3hITW5Ca2s0YS8KVHF4Q1ZwMEVpb3hIVFNnLzFOVnpzdG1NZTJsUkNhcjlCaS9hR2N1TW9iazVkbU90RWxQT3gvVWlyZVR0b3ZacAp1ZW9PckZnT2Z5N25GVmVHd3JVU05Ta0VheFVna1haWHBFaXZLNEkzQnYwRWs0a2NPNlRrckcyL1VqZE93Zmk4ClNtR3ZpQ1dza1ZNRGx5K3Z0azYxa0svTmlRM1EzM2hCVlNmRDkzQzhFNTZBbHVGQmFQNTMwU2lDUUE5RVAzVDMKazB6Vi8yL2oyQ3J2NldSOFVPd1dZbHV5czVNNy9lZlZEZzk2RUh3UEU5RWN2OW5GK0szQU40UUJNc2c1eWtwbgpkc08rbnNhRFJLdklrSS92ZjFRakNoVDlXSkY1MjhJZW1mZ3JxY3FiQ05ORWkyeWp5cE5Dc3c5NUFMUThRM1YwClpXWnBjMmdnUTJGamFIbFBVeUE4WTNWMFpXWnBjMmd0WTJGamFIbHZjMEIxYzJWeWN5NXViM0psY0d4NUxtZHAKZEdoMVlpNWpiMjAraVFKUEJCTUJDZ0E1RmlFRWxWbU5jUGhic3BHemlvOWZ6YmE3Y0xpRmhVOEZBbXNUMGk4RApHeThFQlFzSkNBY0NCaFVLQ1FnTEFnUVdBZ01CQWg0QkFoZUFBQW9KRU0yMnUzQzRoWVZQUmI0UC9qcXFGenNUCjNzbHNicFRFNWlnaEdIWUM4Vzk0T1l5Z0ZTZjlDZkJOT3BLc1dxaFZ1VlIzVGFSVUNsTDVqTjlWRjFtQS82MXkKSmdmL0JwQ0VZNWEwb3cveTJPY3FGUFBKWFFmNG1XTXU1MWxDVkkwUkx2R09XMVAvSUEwQXRFaEMvdGtQbWc3NQpRakVubFJzYm1sc3o5bWZVQWsrVDlNQ01WSERSM0hyUlcwWTNLWHRuYlJFSHFYYnZqYXNUcm5IWmlrUFVhZm1ZCnM4Z0tGaWhwUkozY2FvTHhNUkNtbEVpSTFwRUszc2U3SWRWdnkzc3J5eEZzUDEvT0hqTlQ2dGJ0YWpKWGJDZ0MKTUJJZURGTVRqcjlUV0p1Y3ZQdnlXYUVXUldUR1E4OC9uaFBicUhsOHFPK0hOR3NSbWVGbmtlUzZOU0RrWmVhQgpEZHF2M1NEeW5LdHErZEk4Q1hTL3UydTlTdW9qUmVWa2R4ODhQbmtnTUVGUE84QmZ6S2NkdkFleUxnVWRYbGpFCmFqNkhIK1dCVkFHSGpYUHFIY3hjUW1xdkxUZXlLeWlVVDRVRVZZaG1iMTdESUtVSG9YTjM4YmREdGZ1RFo4RmEKUTRoTjFoakgrMUVCS0cxOE1KYUdLWUM0ckpseGRZTVo1RlM1VVdHYlhXQTM0SEpmSVZoQ1FJRnBMbCs4Ny9DSAoyZVVZN3BPZHNSOEZZVk1lb0RobVdmVFo5RG1RN1RjeFh2dmg5T3g2QW1nWFFFaEt2MmYrUElVanBaL0tCb2tTCnpscnplbGFWWlV3N2dXN1ZralpKd010cTZiYnNjSHJVYys2TzJ2eG10dlRScTZQeEVLK0JhOTFCeHZUbEJqSmwKd1FxOE5hWTJmR1NiT1ZkL2E0T2Ria1RuSWZ3NmVGWm44NThzblFjWUJHc1QwaThCRUFETXhlWCtTbFJWVkNHZwpGS2NkSGgvL1p1aXJGVGpSWDFBRlJZcXRHcENiRlJWcUtkQ2tXV3ZWeEV1RnAvcHJUQVdGRVRsODA4UnhxS3d0ClJwUU9KS056MUc1WXEyaWlFZTFEeG1Dd3JhdmhTOWpzWFJ5NlZyMWd2TFVibDIvQm05THR3SC9abjVUK3JDa2gKK05IZFhJQVlSTUt4eVFDUTFkSzZTdHNlNW9yS1F2SUlUcWpoV0UwdkcxRzVkc0k5OENsSWdLTUNGUSs1KzduUwpRTUZhcE1WbnFmQ09yRHpLMlZLc3U0Umowb1RBdkVFUHI3SEd6M0pwK3l3d2k4bDFrY0lVbHVwVjNWOGR3eXV2CmRtUmRoclVqQlI4S3hRMWtWYjVqSWYxQW90Vkc2WlFhSkxsWktEak80aldmR1FZcUcwMHNtZjdTdkd6L0xVZVYKSnhNNzFvOWluVjlFZDM0MGlYTkxZcklRNVZ3Q1dwbk00T0E5QzdMaGxnS1EwSis0cXV0RWtVM0k4Qks3TGdDNgpHNmZ1ZGo4VXVuM2dJaU5TSXlQa3ZLSXo4TXEvZU5pczZXQWdsNC96UFFEMGNaMnV1MEZMczFERm9LU1oydXpzCjdzMWFteVVKRlZrVDd5ZEl3eUlleWJLUmZTZWwrWTBEcHcvbkVIM3k2NDV2WXl2RFZvcG81UUdYSVBBKzIwK1YKRmlwcE51MC9ibm5rVlZPRGcwNFRHT1lCNE4wQXZYTHdsRVBONWx6ZVI3UWROajhHOWhDcVk5MDdLUC9NdVp5MApwczZwdXUxV1BwNTNnay9TQVJRT21qbFMwaG1NYVlyYnR0SUZ3bkdTaW9pdmNsL25UOFpSaUM0aEk1dzNzRHF0ClZ2NzVYclJCQUw4dnRQQXUvdVEzMkZZeDFJUmtLd0FSQVFBQkFBLytLT09wZ2VZWXdmTXJSYnBxQmt2eUtyOUQKWFlvK3pyd2dEL1ZyZEJaMllxbEtuZWpjb3p6QjVpMHN3WE1oODVQNkZEQzAwSUsrMnMxS0dENWNLUmpTMUxuSwpFUVdsUHB1aXk2Sk13MnJpZy9udnhuN3ZVaHdvODZ5cTQyZ1JabEUxeE1qb0hxNFpnK01mMFl0TWFNM2tQRFJhCnhrSnpUUGlOZkNxZlo2TzBlaC8xRVlpWGUydjArWitVYVpyWHZhTjdzdUVRNjhVRjMyYnZHNWRYcE1CN05MQi8KK3hWVWpGTHFDZGpsM2tMMnhEK3pKQzA2ckE3WGMyYzIwempPa1IzNmFiOGE2dXRwNTFrR0c2TGg5clVEN1lyRAp3SlJKa012NFdQWThDbENaa3Uvb1pYSUkyczlIekxQcDdpdUNpaHpxZzZuNmN0MHlUS0FmaDU2R1hqQUJjRjI0CitySnhMVVBkelBGNVJoT2krVXd4dHZzc0M0L0VPYXNwanJobERFWFdHbS9yZVo1WUN5d2ladVpyZ0FxNnd6ZVQKdkczRUh0U3R4Sm4zYS9PYmdEVEtrUG5zTVRDZlJQaVJWUGhMWnFMWUd2V0FGN0FSbWNYd2Y1Z1NkOGtRQWlwMwpVNHd1dWFWYzJFYkV3Uk1VcnZiYjQrMXNNWjJ4Q0JTem5rNjBrMnFUSndLSnVINUV0M2lXdmJGWkFJZ3NSZWVnCkV3YVRVVTVDc2JxOHk4bWZoUENhdUg2Qy9YVVk4azFaYTVscjZtMmUwOTErelZ4MStDTk9laUE0enFEUkduM1QKWXlkRWxEMWwyVHdOOFJoQU9rWDl6dzBSWFpYdmZ2TzFhZEM3U1V1dTZvUm16RjFkSk81TmxIYjE2SGJFL1dBZwpxMG8wekxPQWtuVWQyQWlleGdFSUFPUmJRcjVmQkFCaGdySUM3Mm51clozb0xaTFVxT3FLdnZzZmdicXE2VG9BClBMNjRRajArNm01UW1lMU1MY05UNnFjZTdJbXBvclJWMjR3ZjJ2Y1hLc1BSdTllcmx2alpmOWd4V3UvRzJuNU4KYWV2eGk4eVNwMDRHVkR0TGVaeHNoNVE5QytNODZmQUFJeXRvVkNLVzhUZ0tLeGpEemxSeHo0a0dmVEJocHVRTgpJbU8zVVhXVEdXY0VzN2V0Q2l0TmY0SUtJeUFQSFNhQ2wzODNVcVRWSEFTZzhiV0JGTkJIQmdVR1NKdnNxd1B1ClNPSi9pejA0aUZqcUlVTXM1UmtFUlkyRFU1RC9jNUtFUEUwVGJIMERxS1Zsa2NIcUR6dHdXNkhHVnl6ODMvRkIKRFdIT0pFNE0rSlZ1NFNoOHdlNnFrZzdZNTk3QURGRHFuRkx3TEkzL3hnRUlBT1dQeWlPSzJJWkZVdnE0K3JZegpWeDdST3pVa1lQenNEU05GRVV3VzJ0NGR6SHI2QzZWN25BRjVXZDBSNHdhbC9tQ0JYdnRoYlNRQnpUZVhHRVhsCm45OFVsTDd2TzBsNHNQV0VGc3BieTFlaGRmQytzZnhYeVpPaWRmeWVvTlNnaEtvRG01cUhLaExkeTlycG1KREUKVkdiWDZvUitodTRzS25pNjdNTjVNSjlrbGhtRXFoOEgzRWF0NFB4a1BIeEd4UStGaTBNMVVkd2RkVXI1UEQveQpjVHdDdTVUazhCTGhCMmpESFhjU0NEQ1hXbDVkc3lURUo2QXhyQnloNWU5QkxVWUQ4eXZSM0Q4TEt3SC9JbW5wCnNzYytvWDFwa2FpMzc5aUJjbW03TnVMaU9McXJYWHBTVUg4WFN0MkdIR08yN3NPZFdFTHpxVEZaV3U3WHBQWkMKSWlzSC8xNWIwWnFWZEZGS1RHMUdTUkgrOW9ObnNDMjdLdDdHMUdpd2F2UWlZQUh4VnBneG85bzFGR1p5VG5ZNgphWGJOVXFHMFVGWDcvTEcxWjlqeDFPU25LOStuRzdtSG5SekdRQldoWWV2OU1JTGtCWndxT1pBSFZKbFNrRVVLCjFwRXZxNTJSa3FybldQNUUxTkxPYWJMSjV6Q1hTVlJpV250MTU4Zm1EKzIzY3FROE5nbGhWNnR1bklIUm1zc20KSGp1NFhzbkZuWjcrWkl4RG5ZUFFBRkg3YlE3YjE3eE1GSCtlRmcrMFNKU0s4L3hrdFJ6VjJNZWU1NkVJL3hDdgp2Nmkrcmd4ejZzL3hCYVUzWUc1dGJERzQ0K0xmd0I2aTJjNzRaRUJIZ3NlNEwzbytVVlFwSmJoeTltbHNFTElvCjdmWFRHNEg1djh6aEt0MFloMFVuYlZBRzRLbVE3NGtFYkFRWUFRb0FJQlloQkpWWmpYRDRXN0tSczRxUFg4MjIKdTNDNGhZVlBCUUpyRTlJdkFoc3VBa0FKRU0yMnUzQzRoWVZQd1hRZ0JCa0JDZ0FkRmlFRStUZGZkZC9HTHBGUgpLRHRyTndtQnBHWDROQlFGQW1zVDBpOEFDZ2tRTndtQnBHWDROQlErMUEvK0lHTTVtc1BVN05kakl0b3BKWGVjCmZEK0RoZ0J6RkVrSnRGWTZnSzBFVVExNmhrU2hkYUd2L3N1SE9QMmI3d2diTmZNSVo1eTRoSGtFeDlnb2ExMloKWm9ZS0V5SDFId0FPVU4vdzFnSlFLdENhcUN0bzQ5QllkcmZ6dHJZdVZ4V1YrTTZObXU2eC9HT3JCQWJOK0VVSApKZ0EwUGxxSmNkb3dVcmNCZDZDTXBIS28zQmcxRjFuRm94TDhldHdPS2NUMTlnRDhpSjAxN05QTW56MVRlcGU2ClZHOUNnYS9peFFaNHN6VE5DUE54bXBrd0l6MFlTb1Fibmpqdno1YTNvK2tDUGRXMmZKMTFqd3ZZRWkzUkZ5Q0MKKzV0eWR4TjBPNUk3ZE1yaTdXQWo1SjNGZjd0eUkwZGdVYS92eVpuRGhkVU83MTBQRzFDcXFXRFVMWHcrSzJWYQpjUVQ2UWFKUG1CMUtROXg1d2JLcEhqMFhicjRXdEVRSFVKeTN6QXQ1NFJ4YVR2K0RDNWlZL2M5MVlHemJSVXh3CmsreTVyYUJlWTQ0ejd4dnprV09OdVpxUlFhMEV6YS91SWxMSWVla04ySCtTMjJjRzdIM1M2c0pRWlRROFJFaWwKVmtnK21BUVRjdTFnLzVJVmNKVnZkTWZZcmVjQkRyRDNBeVNtV3BDcCt4Y0VJM0xQV0lkTFRwRHY3MjJWRTdMegp4cXF4NGdGcnVmQ3dhR0x1OWU3R2FmanYvWGptVDZQMjMzL2pTTlBWY0kxVStIMWI5djNhLy94S1pMd0ZmSG5wCnkvaXZuYkJ0VVpLejNVKytUTys5QWk5eXYxUU8zWmwxMHgrdzF0TisvaDZuSUZ4dG9hNVhWQUVXVmpjYlFOVlkKL3N1WHlueXZ6RXFQbmo0RzVTR0cxc1Jwb2cvK0wvK0ZlNnNhcVVGcjBnUDdhWkMwTWw5dnNna09xN3VjelY4aAp6anJuTHU4cjR4VzBQa0gwelBDRlBkUm4rRG5jZVU5VEw3MXdxM3BOS0l2M0JoRUdQSnJJWnpFLyt5bmg3MXZOCjNRbUFXSUNMZjNaUGFJS2hCT0J5NE9HWFUwREY1R3V0WmhrbnhSL1o1dFkzS1VXMTdOUVovTXdTRzE1ZmZjdFgKSTFpSXUvTGhQUWpxMW1ZdkZxZ291dGJ2M29BbnpwSVcyeHNsZmFiNTNOUERUb2NHMUhFK3RBTmUwaXN2M1NrbApsd3prWjcwNlQ2STdUSVdIYmdSazRuNzdUYzAxWU1ROEY3ZWV0OGcrRWluaUNzbnpOblE0cjB1bk5zSmY4aC9YCmNzU1J5T3RjaTQ2Q3B5cXRTYUVMSXRnSU5rY0RiVU5kdXk4bkY3c1YrN1FVNDFFeEdQN0ZqaFFXZXV4Y1Q2Z1kKcGdIaGVRUjNLZjdZR1Z5QkxEWnJYTy95czdOd0F0b2VXYWNWcGxNTlRtZkRZcEpPQ1VWYkZqWDNpUWNteUVBYwprVk1rNVFWd1p0MGJaNldMTHdnRGtiZGJSWGlMSncxSmFlL3dzbkp4d1gzMUNKa0tIUnkweXRTdmk0aHhvdkVRCit6MWtWU3EwanpEMkk1QkVUMFZtQ2VyaGlmejl1TGlPOTBRL0Q1SGdqT0IyUHZ1VlNXbVVTc3VaSmIxcU9WbjMKajBHUHRPZXozOFlHaFhwRm9kdUt0bXFkQ1JwbFBzbmNMVU1FV1dIUStaeHFLVEtLSjlBbFhrbFZYRy91WXN2YwozUlpLSU1oZVZRY1ROUGh1MFYxNEZHWjViSk9sRytDS1lsenNPYnBHRmlnUldMTlh4anVveC8xaGpaUXVuQTBBCjJ1bXQ5d0U9Cj1qd0NaCi0tLS0tRU5EIFBHUCBQUklWQVRFIEtFWSBCTE9DSy0tLS0tCg=="
-
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.plan.outputs.revision }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # The built repository is cached between runs: a full run compiles Skia
-      # and PDFium, and re-running after fixing one package should not pay for
-      # that again. The packages that changed are rebuilt anyway.
-      - name: Restore the built repository
-        uses: actions/cache/restore@v4
+      - uses: actions/checkout@v6
         with:
-          path: out/repo
-          # A fixed key can only be written once: every later save with the
-          # same key is a no-op, so the cache would freeze at its first state
-          # and silently roll back newer packages. One key per run, restored
-          # by prefix, keeps the newest copy and always allows a save.
-          key: cutefish-repo-${{ github.run_id }}
-          restore-keys: |
-            cutefish-repo
-
-      # GPG signing: import the private key.
-      - name: Set up GPG signing
-        env:
-          GNUPGHOME: /tmp/gnupg
+          ref: main
+      - id: plan
         run: |
-          mkdir -p "$GNUPGHOME"
-          chmod 700 "$GNUPGHOME"
-          export GNUPGHOME
-          echo "$CUTFISH_GPG_KEY_B64" | base64 -d | gpg --batch --import
-          KEYID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/{print $5; exit}')
-          echo "GPG_KEYID=$KEYID" >> "$GITHUB_ENV"
-          echo "GPG setup done, key: $KEYID"
-
-      - name: Build in an Arch Linux container
-        env:
-          WANTED: ${{ inputs.packages }}
-          GPG_KEYID: ${{ env.GPG_KEYID }}
-        run: |
-          set -o pipefail
-          mkdir -p out
-          # Write GPG key to file for container access
-          if [ -n "$CUTFISH_GPG_KEY_B64" ]; then
-            echo "$CUTFISH_GPG_KEY_B64" | base64 -d > .gpg-key
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            bash ci/bump-pins.sh
+            git add packaging/cutefish-{compositor,settings}/PKGBUILD
+            if ! git diff --cached --quiet; then
+              git config user.name 'github-actions[bot]'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git commit -m 'Update Medusa source pins'
+              git push origin HEAD:main
+            elif [[ $(curl -fsS https://repo-medusa.github.io/cutefish/revision) == "$(git rev-parse HEAD)" ]]; then
+              exit 0
+            fi
           fi
-          # Tee the whole build to out/build.log so a failure leaves the
-          # full transcript in the run output.
-          docker run --rm \
-            -v "$PWD":/src \
-            -v "$PWD/out":/out \
-            -w /src \
-            -e SRC=/src \
-            -e OUT=/out \
-            -e WANTED="$WANTED" \
-            -e GPG_KEYID="$GPG_KEYID" \
-            archlinux:latest \
-            bash -c "pacman -Sy --noconfirm --needed archlinux-keyring >/dev/null && bash /src/ci/build-packages.sh \$WANTED" 2>&1 \
-            | tee out/build.log
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # Save the built repository even if the build or verify fails, so the
-      # next run can reuse the packages that were already compiled.
-      - name: Save the built repository
-        if: always()
-        uses: actions/cache/save@v4
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.revision != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
         with:
-          path: out/repo
-          key: cutefish-repo-${{ github.run_id }}
-
-      - name: Show what was built
-        if: always()
+          ref: ${{ needs.prepare.outputs.revision }}
+          persist-credentials: false
+      - run: |
+          mkdir incoming
+          docker run --rm -v "$PWD/packaging:/src/packaging:ro" -v "$PWD/ci:/src/ci:ro" \
+            -v "$PWD/incoming:/out" -e INCREMENTAL=${{ github.event_name == 'schedule' }} \
+            archlinux:base bash /src/ci/build-packages.sh
+      - name: Verify the exact packages in a fresh Arch container
         run: |
-          echo "artifacts:"
-          ls -la out/repo 2>/dev/null || echo "  none"
-
-      - name: Upload the repository
-        if: success()
-        uses: actions/upload-artifact@v4
+          test -z "$(find incoming -mindepth 1 ! -type f -print -quit)"
+          docker run --rm -v "$PWD/ci:/ci:ro" -v "$PWD/packaging:/packaging:ro" \
+            -v "$PWD/incoming:/incoming:ro" archlinux:base bash -ec '
+              cd /
+              source ci/packages.sh
+              mkdir /packages
+              for pkg in "${packages[@]}"; do
+                file=$(filename "$pkg")
+                cp "/incoming/$file" /packages/
+              done
+              pacman -Syu --noconfirm
+              pacman -U --noconfirm /packages/*.pkg.tar.zst
+              bash /ci/verify-install.sh
+            '
+      - uses: actions/upload-artifact@v7
         with:
-          name: cutefish-repo
-          path: out/repo
-          retention-days: 30
+          name: packages
+          path: incoming/
           if-no-files-found: error
 
-      # pacman resolves the database as <section>.db inside the server URL, and
-      # the build produces cutefish-local.db. Expose the same files under the
-      # name the README documents, and write an index.html so the site root is
-      # not a 404 when opened in a browser.
-      - name: Prepare Pages index and repository aliases
-        if: success()
-        run: |
-          # The container chowns out/repo to its builder user, so take it back
-          # before writing the alias files here.
-          sudo chown -R "$(id -u):$(id -g)" out/repo
-          cd out/repo
-          for ext in db db.tar.zst files files.tar.zst; do
-            if [ -f "cutefish-local.$ext" ]; then
-              cp -f "cutefish-local.$ext" "cutefish-arch.$ext"
-            fi
-          done
-          ls -la cutefish-arch.* 2>/dev/null || true
-          # Publish the one-shot installer next to the packages so users can
-          # install without reading the README.
-          cp -f "$GITHUB_WORKSPACE/install.sh" install.sh
-          chmod +x install.sh
-          ls -la install.sh
-          # Publish the signing key next to the packages so users can import it
-          # without a keyserver: the key is not on any keyserver.
-          cp -f "$GITHUB_WORKSPACE/ci/cutefish-key.asc" cutefish-key.asc
-          ls -la cutefish-key.asc
-          cat > index.html <<'HTML'
-          <!doctype html>
-          <html lang="zh-CN">
-          <meta charset="utf-8">
-          <title>cutefish-arch — Cutefish 桌面一键安装</title>
-          <style>
-            body{font:16px/1.7 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1.2rem;color:#1c1c1e}
-            code{background:#f2f2f7;padding:.15em .4em;border-radius:4px;font-size:.92em}
-            pre{background:#f2f2f7;padding:1rem;border-radius:8px;overflow-x:auto}
-            pre code{background:none;padding:0}
-            h1{font-size:1.6rem;margin-bottom:.3rem}
-            .sub{color:#6e6e73;margin-top:0}
-            .cmd{background:#1e293b;color:#e2e8f0;border-radius:8px;padding:1rem 1.2rem;
-                 font-size:.95em;overflow-x:auto;margin:1rem 0}
-            .cmd code{background:none;color:#e2e8f0;padding:0}
-            .btn{display:inline-block;background:#2563eb;color:#fff;padding:.6em 1.2em;
-                 border-radius:6px;text-decoration:none;font-weight:600}
-          </style>
-          <h1>cutefish-arch</h1>
-          <p class="sub">Cutefish 桌面环境的 Arch Linux pacman 仓库</p>
-
-          <h2>一键安装</h2>
-          <p>在 <strong>Arch Linux</strong>（及其衍生版）上执行一行命令即可：</p>
-          <div class="cmd"><code>curl -fsSL https://a80815213.github.io/cutefish-arch/install.sh | sudo bash</code></div>
-          <p>脚本会自动：添加仓库 → 导入签名公钥 → 刷新数据库 → 安装
-          <code>cutefish-desktop</code> → 启用 <code>seatd</code> →
-          刷新系统账号。可重复运行，不会重复添加。</p>
-
-          <h2>手动安装</h2>
-          <p>在 <code>/etc/pacman.conf</code> 末尾追加：</p>
-          <pre><code>[cutefish-arch]
-          SigLevel = Required DatabaseOptional
-          Server = https://a80815213.github.io/cutefish-arch</code></pre>
-          <p>然后安装：</p>
-          <pre><code>sudo pacman -Syy
-          sudo pacman -S cutefish-desktop</code></pre>
-
-          <h2>签名</h2>
-          <p>包已用 GPG 签名（主密钥 <code>CDB6BB70B885854F</code>，签名子密钥
-          <code>370981A465F83414</code>）。这把钥匙不在 keyserver 上，所以要验证签名，
-          请下载本目录下的 <code>cutefish-key.asc</code> 本地导入并标记信任：</p>
-          <pre><code>curl -O https://a80815213.github.io/cutefish-arch/cutefish-key.asc
-          sudo pacman-key --add cutefish-key.asc
-          sudo pacman-key --lsign-key CDB6BB70B885854F</code></pre>
-          <p>不想验证签名的话，把 <code>SigLevel</code> 改成 <code>Never</code> 即可。</p>
-
-          <p>源码与文档：<a href="https://github.com/a80815213/cutefish-arch">github.com/a80815213/cutefish-arch</a></p>
-          </html>
-          HTML
-          # .nojekyll keeps GitHub Pages from running Jekyll over the binaries.
-          touch .nojekyll
-
-      # Publish to GitHub Pages: push out/repo to gh-pages branch.
-      - name: Publish to GitHub Pages
-        if: success()
-        uses: peaceiris/actions-gh-pages@v4
+  sign:
+    needs: [prepare, build]
+    environment: signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: gh-pages
-          publish_dir: out/repo
+          ref: ${{ needs.prepare.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: incoming
+      - run: bash ci/sign.sh
+        env:
+          SIGNING_KEY: ${{ secrets.MEDUSA_SIGNING_KEY }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
 
+  deploy:
+    needs: sign
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
