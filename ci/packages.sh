@@ -17,3 +17,5 @@ filename() {
   [[ $version =~ ^[a-zA-Z0-9.]+$ && $release =~ ^[0-9]+$ && $arch =~ ^(any|x86_64)$ ]] || return 1
   echo "$1-$version-$release-$arch.pkg.tar.zst"
 }
+
+key_fingerprint=DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF

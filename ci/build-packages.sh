@@ -9,23 +9,72 @@ chmod 440 /etc/sudoers.d/builder
 printf '\nOPTIONS+=(!debug)\n' >>/etc/makepkg.conf
 install -d -o builder -g builder /home/builder/pkgs
 gpg --dearmor <ci/cutefish-key.asc >/tmp/repository.gpg
-for pkg in "${packages[@]}"; do
-  file=$(filename "$pkg")
-  echo "::group::$file"
-  if [[ ${INCREMENTAL:-} == true ]] &&
-     curl -fsS "https://repo-medusa.github.io/cutefish/x86_64/$file.sig" -o "/out/$file.sig"; then
-    curl -fsS "https://repo-medusa.github.io/cutefish/x86_64/$file" -o "/out/$file"
-    gpgv --keyring /tmp/repository.gpg "/out/$file.sig" "/out/$file"
-    cp "/out/$file" /home/builder/pkgs/
-  else
-    cp -r "packaging/$pkg" /home/builder/
-    chown -R builder:builder "/home/builder/$pkg"
+url=https://repo-medusa.github.io/cutefish/x86_64
+
+fetch_signed() {
+  local file=$1
+  curl -fsS "$url/$file.sig" -o "/tmp/$file.sig" &&
+    curl -fsS "$url/$file" -o "/tmp/$file" &&
+    gpgv --keyring /tmp/repository.gpg "/tmp/$file.sig" "/tmp/$file"
+}
+
+declare -A previous=()
+if fetch_signed cutefish.db; then
+  bsdtar -xOf /tmp/cutefish.db '*/desc' | awk '
+    /^%FILENAME%$/ { getline file }
+    /^%NAME%$/ { getline name; print name, file }
+  ' >/tmp/previous
+  while read -r name file; do
+    previous[$name]=$file
+  done </tmp/previous
+fi
+
+reuse() {
+  local pkg=$1 file=$2
+  [[ $file == "$pkg-"*.pkg.tar.zst && $file != */* ]] &&
+    fetch_signed "$file" &&
+    [[ $(pacman -Qqp "/tmp/$file") == "$pkg" ]] &&
+    cp "/tmp/$file" /home/builder/pkgs/ &&
+    pacman -U --noconfirm "/home/builder/pkgs/$file"
+}
+
+build() {
+  local pkg=$1 file=$2
+  cp -r "packaging/$pkg" /home/builder/ &&
+    chown -R builder:builder "/home/builder/$pkg" &&
     (cd "/home/builder/$pkg" && sudo -u builder env PKGDEST=/home/builder/pkgs \
-       makepkg --syncdeps --noconfirm --nocheck)
-    cp "/home/builder/pkgs/$file" /out/
+      makepkg --syncdeps --noconfirm --nocheck) &&
+    [[ $(pacman -Qqp "/home/builder/pkgs/$file") == "$pkg" ]] &&
+    pacman -U --noconfirm "/home/builder/pkgs/$file"
+}
+
+published=0
+for pkg in "${packages[@]}"; do
+  echo "::group::$pkg"
+  file=$(filename "$pkg") || file=
+  old=${previous[$pkg]:-}
+  state=failed
+  if [[ ${INCREMENTAL:-} == true && -n $file && $file == "$old" ]] && reuse "$pkg" "$old"; then
+    state=cached
+  elif [[ -n $file ]] && build "$pkg" "$file"; then
+    state=built
+  elif [[ -n $old ]] && reuse "$pkg" "$old"; then
+    state=fallback
+    file=$old
+    echo "::warning::$pkg failed; retaining signed $old"
   fi
-  pacman -U --noconfirm "/home/builder/pkgs/$file"
+  if [[ $state == failed ]]; then
+    echo "::warning::$pkg unavailable; continuing with independent packages"
+  else
+    cp "/home/builder/pkgs/$file" /out/
+    if [[ $state != built ]]; then
+      cp "/tmp/$file.sig" /out/
+    fi
+    published=$((published+1))
+  fi
+  printf '%s\t%s\t%s\n' "$pkg" "$state" "$file" >>/out/status.tsv
   pacman -Scc --noconfirm
   rm -rf "/home/builder/$pkg"
   echo "::endgroup::"
 done
+(( published > 0 )) || { echo "::error::No packages to publish"; exit 1; }

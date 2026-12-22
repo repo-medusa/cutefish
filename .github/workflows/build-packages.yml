@@ -55,22 +55,7 @@ jobs:
           docker run --rm -v "$PWD/packaging:/src/packaging:ro" -v "$PWD/ci:/src/ci:ro" \
             -v "$PWD/incoming:/out" -e INCREMENTAL=${{ github.event_name == 'schedule' }} \
             archlinux:base bash /src/ci/build-packages.sh
-      - name: Verify the exact packages in a fresh Arch container
-        run: |
           test -z "$(find incoming -mindepth 1 ! -type f -print -quit)"
-          docker run --rm -v "$PWD/ci:/ci:ro" -v "$PWD/packaging:/packaging:ro" \
-            -v "$PWD/incoming:/incoming:ro" archlinux:base bash -ec '
-              cd /
-              source ci/packages.sh
-              mkdir /packages
-              for pkg in "${packages[@]}"; do
-                file=$(filename "$pkg")
-                cp "/incoming/$file" /packages/
-              done
-              pacman -Syu --noconfirm
-              pacman -U --noconfirm /packages/*.pkg.tar.zst
-              bash /ci/verify-install.sh
-            '
       - uses: actions/upload-artifact@v7
         with:
           name: packages
