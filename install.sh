@@ -144,7 +144,7 @@ fi
 # --------------------------------------------------------------- 4. install
 
 say "安装 cutefish-desktop（首次会下载约 300 MB）"
-pacman -Su --needed cutefish-desktop
+pacman -Su --needed cutefish-desktop </dev/tty
 
 # The desktop is designed around Inter; it is only an optional dependency.
 if ! pacman -Qq inter-font >/dev/null 2>&1; then
