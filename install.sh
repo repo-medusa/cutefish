@@ -1,31 +1,33 @@
 #!/bin/bash
 # Cutefish desktop for Arch-based systems — one-shot installer.
 #
-#   curl -fsSL https://a80815213.github.io/cutefish-arch/install.sh | sudo bash
+#   curl -fsSL https://repo-medusa.github.io/cutefish/install.sh | sudo bash
 #
 # What it does, in order:
-#   1. adds the [cutefish-arch] repository to /etc/pacman.conf
-#   2. imports the repository signing key and marks it locally trusted
-#   3. refreshes the pacman databases
-#   4. installs cutefish-desktop (plus the Inter font the desktop is drawn for)
-#   5. enables seatd, which the display manager needs to reach the GPU
-#   6. re-runs systemd-sysusers so the greeter lands in the seat group
+#   1. downloads the repository signing key and verifies its fingerprint
+#   2. imports the key into the pacman keyring and locally signs it
+#   3. adds the [cutefish] repository to /etc/pacman.conf with SigLevel = Required
+#   4. refreshes the pacman databases (database signature is required)
+#   5. installs cutefish-desktop (plus the Inter font the desktop is drawn for)
+#   6. enables seatd, which the display manager needs to reach the GPU
+#   7. re-runs systemd-sysusers so the greeter lands in the seat group
 #
 # It is safe to run again: every step checks before it acts.  It never touches
 # your current display manager or your existing desktop sessions.
 
 set -euo pipefail
 
-REPO_NAME='cutefish-arch'
-REPO_URL='https://a80815213.github.io/cutefish-arch'
+REPO_NAME='cutefish'
+REPO_URL='https://repo-medusa.github.io/cutefish'
+REPO_ARCH_URL="$REPO_URL/x86_64"
 KEY_URL="$REPO_URL/cutefish-key.asc"
-KEY_ID='CDB6BB70B885854F'
+KEY_FPR='DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF'
 PACMAN_CONF='/etc/pacman.conf'
-# Earlier revisions of this project used a different repository name. Anyone
+# Earlier revisions of this project used different repository names. Anyone
 # who ran one of those scripts still has a dead section pointing at an old
 # URL in /etc/pacman.conf, and every `pacman -Syy` then fails on it. Strip
 # them on the way in so an upgrade is clean.
-LEGACY_REPOS=('cutefish-cachyos')
+LEGACY_REPOS=('cutefish-arch' 'cutefish-cachyos')
 
 say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m  ! \033[0m%s\n' "$*" >&2; }
@@ -35,6 +37,9 @@ die()  { printf '\033[1;31m==> %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "请用 root 运行：curl -fsSL $REPO_URL/install.sh | sudo bash"
 command -v pacman >/dev/null || die "没找到 pacman，这个脚本只适用于 Arch 系发行版"
+command -v pacman-key >/dev/null || die "没找到 pacman-key"
+command -v curl >/dev/null || die "没找到 curl"
+command -v gpg >/dev/null || die "没找到 gpg"
 
 if ! command -v systemctl >/dev/null; then
     warn "没检测到 systemd：跳过的 seatd 和 sysusers 步骤需要你手动处理"
@@ -45,17 +50,45 @@ say "目标：$(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME" || echo '�
 # ------------------------------------------------------------------- reachable?
 
 say "检查仓库可达性"
-if ! curl -fsS --max-time 20 -o /dev/null "$REPO_URL/$REPO_NAME.db"; then
-    die "连不上 $REPO_URL —— 检查网络，或者换一个能访问 GitHub Pages 的网络"
+for file in "$REPO_NAME.db" "$REPO_NAME.db.sig"; do
+    if ! curl -fsS --max-time 20 --proto '=https' --tlsv1.2 \
+        -o /dev/null "$REPO_ARCH_URL/$file"; then
+        die "连不上 $REPO_ARCH_URL/$file —— 检查网络，或者换一个能访问 GitHub Pages 的网络"
+    fi
+done
+
+# -------------------------------------------------------------- signing key
+
+say "下载并验证签名公钥"
+tmp_key=$(mktemp)
+tmp_gnupg=$(mktemp -d)
+chmod 700 "$tmp_gnupg"
+trap 'rm -f "$tmp_key"; rm -rf "$tmp_gnupg"' EXIT
+
+curl -fsS --max-time 20 --proto '=https' --tlsv1.2 -o "$tmp_key" "$KEY_URL" \
+    || die "公钥下载失败：$KEY_URL"
+
+key_fprs=$(GNUPGHOME="$tmp_gnupg" gpg --batch --with-colons --show-keys "$tmp_key" 2>/dev/null \
+    | awk -F: '$1 == "pub" { want = 1; next } want && $1 == "fpr" { print $10; want = 0 }') \
+    || die "无法解析公钥文件"
+if [ "$key_fprs" != "$KEY_FPR" ]; then
+    die "公钥指纹不匹配：期望 $KEY_FPR"
 fi
+say "公钥指纹正确：$KEY_FPR"
+
+pacman-key --add "$tmp_key" >/dev/null \
+    || die "导入公钥失败"
+pacman-key --lsign-key "$KEY_FPR" >/dev/null \
+    || die "本地签名公钥失败"
+say "公钥 $KEY_FPR 已导入并本地签名"
 
 # ------------------------------------------------------------------ 1. the repo
 
-# Prints the file with any previous [cutefish-arch] block removed, so the
-# section can be rewritten in place instead of piling up duplicates. Legacy
-# repository names are dropped at the same time.
+# Prints the file with any previous [cutefish] block removed, so the section
+# can be rewritten in place instead of piling up duplicates. Legacy repository
+# names are dropped at the same time.
 strip_repo_block() {
-    local src="$1" name tmp
+    local src="$1" tmp name
     tmp=$(mktemp)
     cp "$src" "$tmp"
     for name in "$REPO_NAME" "${LEGACY_REPOS[@]}"; do
@@ -71,16 +104,15 @@ strip_repo_block() {
 }
 
 write_repo_section() {
-    local siglevel="$1" tmp
+    local tmp
     tmp=$(mktemp)
     strip_repo_block "$PACMAN_CONF" > "$tmp"
-    # Trim trailing blank lines so re-runs do not grow the file.
     printf '%s\n' \
         '' \
         "[$REPO_NAME]" \
-        "SigLevel = $siglevel" \
-        "Server = $REPO_URL" >> "$tmp"
-    install -m 0644 "$tmp" "$PACMAN_CONF"
+        'SigLevel = Required' \
+        "Server = $REPO_ARCH_URL" >> "$tmp"
+    cat "$tmp" > "$PACMAN_CONF"
     rm -f "$tmp"
 }
 
@@ -94,28 +126,11 @@ for old in "${LEGACY_REPOS[@]}"; do
         say "清理旧仓库配置 [$old]"
     fi
 done
-write_repo_section 'Required DatabaseOptional'
-
-# -------------------------------------------------------------- 2. signing key
-
-say "导入签名公钥"
-key_ok=0
-tmp_key=$(mktemp)
-if curl -fsS --max-time 20 -o "$tmp_key" "$KEY_URL"; then
-    pacman-key --add "$tmp_key" >/dev/null 2>&1 || true
-    if pacman-key --lsign-key "$KEY_ID" >/dev/null 2>&1; then
-        key_ok=1
-        say "公钥 $KEY_ID 已导入并本地签名"
-    fi
-else
-    warn "公钥下载失败"
+legacy_key=95598D70F85BB291B38A8F5FCDB6BB70B885854F
+if pacman-key --list-keys "$legacy_key" >/dev/null 2>&1; then
+    pacman-key --delete "$legacy_key" || die "无法移除旧签名密钥"
 fi
-rm -f "$tmp_key"
-
-if [ "$key_ok" -eq 0 ]; then
-    warn "无法信任公钥，退回到 SigLevel = Never（不校验包签名）"
-    write_repo_section 'Never'
-fi
+write_repo_section
 
 # --------------------------------------------------------------- 3. sync
 
@@ -129,7 +144,7 @@ fi
 # --------------------------------------------------------------- 4. install
 
 say "安装 cutefish-desktop（首次会下载约 300 MB）"
-pacman -S --needed --noconfirm cutefish-desktop
+pacman -Su --needed cutefish-desktop
 
 # The desktop is designed around Inter; it is only an optional dependency.
 if ! pacman -Qq inter-font >/dev/null 2>&1; then

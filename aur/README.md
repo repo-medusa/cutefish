@@ -30,9 +30,16 @@ yay -S cutefish-arch-repo      # 几秒，无编译
 sudo pacman -Syy && sudo pacman -S cutefish-desktop
 ```
 
-第一条装完，`[cutefish-arch]` 段已写入 `/etc/pacman.conf`、公钥已导入并本地
-签名；第二条是普通的二进制安装，约 300 MB。
+第一条装完，`[cutefish]` 段已写入 `/etc/pacman.conf`、公钥已导入并本地
+签名；仓库使用 `SigLevel = Required`，数据库和包都必须验签，没有 `Never` 回退。
+第二条是普通的二进制安装，约 300 MB。
 
+仓库接口：
+
+- pacman 仓库名：`cutefish`
+- 地址：`https://repo-medusa.github.io/cutefish/x86_64`
+- 公钥：`https://repo-medusa.github.io/cutefish/cutefish-key.asc`
+- 指纹：`DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`
 ## 发布（维护者一次性操作）
 
 ### 1. 注册 AUR 账号并加 SSH key
@@ -70,7 +77,7 @@ cd aur/cutefish-arch-repo
 git init -b master
 git remote add aur ssh://aur@aur.archlinux.org/cutefish-arch-repo.git
 git add PKGBUILD cutefish-arch-repo.install .SRCINFO
-git commit -m "Initial import: cutefish-arch repository bootstrap"
+git commit -m "Initial import: cutefish repository bootstrap"
 git push aur master
 ```
 
@@ -97,11 +104,11 @@ git push aur master
 | 变更 | 是否要动 AUR |
 |---|---|
 | 桌面包出新版本（`cutefish-*` 升 pkgrel） | **不用**，仓库里的包自动可见 |
-| 公钥轮换 | 要：更新 `source` 的 sha256sums 和 `pkgver` |
-| 仓库地址变化 | 要：改 `install` 脚本里的 `_repo_url` |
+| 公钥轮换 | 要：更新 `source` 的 sha256sums、`pkgver`/`pkgrel`，以及 install 脚本中的 `_key_fpr` |
+| 仓库地址变化 | 要：改 install 脚本里的 `_repo_url` 和 PKGBUILD 的 `source` URL |
 | 只改引导包提示文案 | 要：pkgrel+1 |
 
-也就是说，日常的桌面更新**完全不碰 AUR**——CI 构建完推到 gh-pages，用户
+也就是说，日常的桌面更新**完全不碰 AUR**——CI 构建完发布到 GitHub Pages，用户
 `pacman -Syu` 就升级了。这是引导包方案比全量 AUR 省事的地方。
 
 ## 校验

@@ -2,16 +2,28 @@
 # the database is locked until the transaction that installed this package
 # finishes, so a nested pacman would wait on its own lock forever.
 
-_key_id='CDB6BB70B885854F'
-_key_file='/usr/share/cutefish-arch/cutefish-key.asc'
-_repo_name='cutefish-arch'
-_repo_url='https://a80815213.github.io/cutefish-arch'
-# Repository names used by earlier revisions. Their sections point at dead
-# URLs and make every `pacman -Syy` fail, so they are removed on sight.
-_legacy_repos='cutefish-cachyos'
+_key_fpr='DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF'
+_key_file='/usr/share/cutefish/cutefish-key.asc'
+_repo_name='cutefish'
+_repo_url='https://repo-medusa.github.io/cutefish/x86_64'
+# Repository names used by earlier revisions. Their sections point at old or
+# dead URLs and make every `pacman -Syy` fail, so they are removed on sight.
+_legacy_repos='cutefish-arch cutefish-cachyos'
+_pacman_conf='/etc/pacman.conf'
+_backup='/etc/pacman.conf.cutefish.bak'
 
 _trust_key() {
     [[ -f $_key_file ]] || return 1
+    local fprs gnupg
+    gnupg=$(mktemp -d)
+    chmod 700 "$gnupg"
+    fprs=$(GNUPGHOME="$gnupg" gpg --batch --with-colons --show-keys "$_key_file" 2>/dev/null \
+        | awk -F: '$1 == "pub" { want = 1; next } want && $1 == "fpr" { print $10; want = 0 }') || {
+        rm -rf "$gnupg"
+        return 1
+    }
+    rm -rf "$gnupg"
+    [[ $fprs == "$_key_fpr" ]] || return 1
     # Both steps run every time. Checking "is the key present" is not enough:
     # a key that was imported by hand but never locally signed is present and
     # still untrusted, and skipping the signature would then leave every
@@ -21,87 +33,116 @@ _trust_key() {
     # No --noconfirm: pacman-key has no such option, and does not need one —
     # its --lsign-key runs gpg with --batch, which never prompts.
     pacman-key --add "$_key_file" &>/dev/null || return 1
-    pacman-key --lsign-key "$_key_id" &>/dev/null || return 1
+    pacman-key --lsign-key "$_key_fpr" &>/dev/null || return 1
+    local legacy_key=95598D70F85BB291B38A8F5FCDB6BB70B885854F
+    if pacman-key --list-keys "$legacy_key" >/dev/null 2>&1; then
+        pacman-key --delete "$legacy_key" || return 1
+    fi
 }
 
-_drop_legacy_repos() {
-    local name tmp
-    for name in $_legacy_repos; do
-        grep -qxF "[$name]" /etc/pacman.conf || continue
-        tmp=$(mktemp)
+_strip_repos() {
+    local src="$1" tmp name
+    tmp=$(mktemp)
+    cp "$src" "$tmp"
+    for name in $_repo_name $_legacy_repos; do
         awk -v name="[$name]" '
             $0 == name { skip = 1; next }
             skip && /^\[/ { skip = 0 }
             !skip
-        ' /etc/pacman.conf > "$tmp"
-        cat "$tmp" > /etc/pacman.conf
-        rm -f "$tmp"
+        ' "$tmp" > "$tmp.new"
+        mv "$tmp.new" "$tmp"
     done
+    cat "$tmp"
+    rm -f "$tmp"
+}
+
+_backup_conf() {
+    [[ -f $_backup ]] || cp -a "$_pacman_conf" "$_backup"
+}
+
+_drop_legacy_repos() {
+    local tmp name
+    tmp=$(mktemp)
+    cp "$_pacman_conf" "$tmp"
+    for name in $_legacy_repos; do
+        awk -v name="[$name]" '
+            $0 == name { skip = 1; next }
+            skip && /^\[/ { skip = 0 }
+            !skip
+        ' "$tmp" > "$tmp.new"
+        mv "$tmp.new" "$tmp"
+    done
+    cat "$tmp" > "$_pacman_conf"
+    rm -f "$tmp"
 }
 
 _add_repo() {
-    local sig="${1:-Required DatabaseOptional}"
-    _drop_legacy_repos
-    grep -qxF "[$_repo_name]" /etc/pacman.conf && return 0
+    local tmp
     # A section pointing at a database that is not there yet is worse than no
-    # section at all: pacman then fails every transaction with
-    # "could not prepare transaction (could not find database)". Verify the
-    # database is actually served before writing anything.
-    if command -v curl >/dev/null; then
-        if ! curl -fsS --max-time 15 -o /dev/null "$_repo_url/$_repo_name.db"; then
+    # section at all. Both the database and its signature must be served; the
+    # section uses SigLevel = Required, so the database signature is mandatory.
+    if ! command -v curl >/dev/null; then
+        echo "error: curl is required to verify $_repo_url before adding it" >&2
+        _drop_legacy_repos
+        return 1
+    fi
+    for file in "$_repo_name.db" "$_repo_name.db.sig"; do
+        if ! curl -fsS --max-time 15 --proto '=https' --tlsv1.2 -o /dev/null \
+            "$_repo_url/$file"; then
             cat <<EOF >&2
-warning: $_repo_url/$_repo_name.db is not reachable, so the
-         [$_repo_name] repository was NOT added. Adding it now would make
-         every pacman transaction fail. Check your network, then reinstall
-         this package once the repository is published.
+error: $_repo_url/$file is not reachable, so the
+       [$_repo_name] repository was NOT added. Adding it now would make
+       every pacman transaction fail. Check your network, then reinstall
+       this package once the repository is published.
 EOF
+            _drop_legacy_repos
             return 1
         fi
-    fi
-    # One backup, taken the first time only. Overwriting it on every upgrade
-    # would eventually replace the pristine file with an already-edited one.
-    [[ -f /etc/pacman.conf.cutefish-arch.bak ]] || \
-        cp -a /etc/pacman.conf /etc/pacman.conf.cutefish-arch.bak
-    printf '\n[%s]\nSigLevel = %s\nServer = %s\n' \
-        "$_repo_name" "$sig" "$_repo_url" >> /etc/pacman.conf
+    done
+    tmp=$(mktemp)
+    _strip_repos "$_pacman_conf" > "$tmp"
+    _backup_conf
+    printf '\n[%s]\nSigLevel = Required\nServer = %s\n' \
+        "$_repo_name" "$_repo_url" >> "$tmp"
+    cat "$tmp" > "$_pacman_conf"
+    rm -f "$tmp"
 }
 
 _notice() {
     cat <<'EOF'
 
-  The cutefish-arch repository is configured and its signing key is
-  imported. Install the desktop with:
+  The cutefish repository is configured and its signing key is imported.
+  Install the desktop with:
 
-      sudo pacman -Syy && sudo pacman -S cutefish-desktop
+      sudo pacman -Syyu cutefish-desktop
 
   The packages are prebuilt: nothing is compiled, the download is about
   300 MB. cutefish-dm (the login screen) is installed but not enabled, so
   your current display manager keeps working — Cutefish appears as an extra
   session in its menu.
 
-  To drop the repository later, delete the [cutefish-arch] section from
+  To drop the repository later, delete the [cutefish] section from
   /etc/pacman.conf and run:
-      sudo pacman-key --delete CDB6BB70B885854F
+      sudo pacman-key --delete DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF
 
 EOF
 }
 
 post_install() {
-    # A missing or untrusted key would make every later `pacman -S` fail with
-    # "signature is unknown trust". Falling back to SigLevel = Never keeps the
-    # repository usable instead of leaving the user stuck; the same fallback
-    # exists in install.sh, so both paths behave alike.
-    local sig='Required DatabaseOptional'
+    # Fail closed: a missing or untrusted key would make every later
+    # `pacman -S` fail with "signature is unknown trust", and falling back
+    # to SigLevel = Never would disable package and database verification.
     if ! _trust_key; then
-        sig='Never'
-        echo "warning: could not import the signing key; using SigLevel = Never" >&2
+        echo "error: could not import and verify the signing key; repository not configured" >&2
+        return 1
     fi
-    _add_repo "$sig"
+    _add_repo || return 1
     _notice
 }
 
 post_upgrade() {
-    # The section is already in place: only re-trust the key if it went missing.
-    _trust_key || true
-    _add_repo
+    # Re-import and re-verify the key, then rewrite the section in place so
+    # old URLs or SigLevel values are replaced.
+    _trust_key || return 1
+    _add_repo || return 1
 }

@@ -1,4 +1,4 @@
-# cutefish-arch
+# cutefish
 
 Cutefish 桌面环境移植到 **Arch Linux** 的打包仓库。
 
@@ -6,20 +6,13 @@ Cutefish 桌面环境移植到 **Arch Linux** 的打包仓库。
 加一个仓库、`pacman -S cutefish-desktop`，重启后就能在登录界面选到 Cutefish。
 不需要重装系统，不需要 ISO。
 
-这与 [`a80815213/cutefish-iso`](https://github.com/a80815213/cutefish-iso) 的分工：
-
-| 仓库 | 负责什么 |
-|---|---|
-| `cutefish-arch`（本仓库） | 把 Cutefish 编成 pacman 包，发布成仓库 |
-| `cutefish-iso` | 用 archiso 把「Arch Linux 基础 + 本仓库」烧成可安装 ISO |
-
-有了本仓库，ISO 那边就可以把「从 Beta1 ISO 里提取预编译二进制」那套移植手法整段删掉，
-`packages.x86_64` 里只写 `cutefish-desktop` 一行。
+本仓库 `repo-medusa/cutefish` 负责把 Cutefish 编成 pacman 包，发布成二进制仓库；
+ISO 构建可以复用本仓库的 pacman 包，只需在 `packages.x86_64` 里写 `cutefish-desktop`。
 
 ## 包清单
 
-27 个包，顺序即依赖顺序。上游是 22 个独立 CMake 工程，这里按上游仓库一对一拆，
-例外是 `lzfse`（见下）和随桌面一起安装的第三方文件管理器 `arke`。
+26 个包，顺序即依赖顺序。上游是 22 个独立 CMake 工程，这里按上游仓库一对一拆，
+例外是 `lzfse`（见下）。
 
 | 包 | 来源 | 说明 |
 |---|---|---|
@@ -37,39 +30,26 @@ Cutefish 桌面环境移植到 **Arch Linux** 的打包仓库。
 | `cutefish-desktop` | 本仓库 | 元包，装它等于装整套 |
 | `cutefish-computer-use` | cutefish-computer-use | MCP server，agent 操控桌面（Rust） |
 | `cutefish-installer` | cutefish-installer | 系统安装器 |
-| `arke` | Koimsurai/Arke 发布包 | 第三方文件管理器（Rust + GPUI），随桌面一起安装 |
 
 ## 构建
 
-在 Arch 容器里跑，不需要特权，也不需要本机装 Arch：
+在 Arch 容器里构建，不需要本机装 Arch：
 
 ```bash
-mkdir -p out
-docker run --rm -v "$PWD":/src -v "$PWD/out":/out -w /src \
-  archlinux:latest bash -c \
-  "pacman -Sy --noconfirm --needed archlinux-keyring && bash /src/ci/build-packages.sh"
+mkdir -p incoming
+docker run --rm \
+  -v "$PWD/packaging:/src/packaging:ro" \
+  -v "$PWD/ci:/src/ci:ro" \
+  -v "$PWD/incoming:/out" \
+  archlinux:base bash /src/ci/build-packages.sh
 ```
 
-产物在 `out/repo`：`.pkg.tar.zst` 加 `cutefish-local.db.tar.zst`，已经是一个可直接
-`Server = file://...` 或丢到任意静态空间的 pacman 仓库。
+构建产物在 `incoming/`。`ci/sign.sh` 随后为包和仓库数据库生成签名，并把
+`install.sh`、`cutefish-key.asc`、`index.html` 一起组装到 `site/`，由 GitHub Pages 发布。
 
-只构建某几个包（前提是它们的依赖已经在 `out/repo` 里）：
-
-```bash
-ci/build-packages.sh cutefish-icon-theme cutefish-wallpapers
-```
-
-GitHub Actions 里也是同一套：`build packages` 工作流手动触发，产物作为 artifact 上传。
-没有配 push 触发——一次全量要编 Skia 和 PDFium，约一小时，不该每个提交都跑。
-
-```bash
-gh workflow run "build packages" -f packages=""      # 全量
-gh workflow run "build packages" -f packages="cutefish-calculator"
-```
-
-编译只应该在 Actions 里做：Skia 的源码在 `skia.googlesource.com`，国内网络连不上，
-本地 `makepkg` 会卡在拉源码那一步。本地只跑 `makepkg --printsrcinfo` 这类静态校验
-就够了。
+GitHub Actions 的 `build-packages.yml` 手动触发时执行全量重建；每日定时任务只重建
+上游发生变更的包（`INCREMENTAL=true`，复用前先验证 Pages 上已有包的签名），并在有
+pin 变化时提交更新。
 
 ## 安装方式
 
@@ -78,14 +58,14 @@ gh workflow run "build packages" -f packages="cutefish-calculator"
 | 方式 | 命令 | 适合 |
 |---|---|---|
 | **AUR 引导包** | `yay -S cutefish-arch-repo`<br>然后 `sudo pacman -Syy && sudo pacman -S cutefish-desktop` | 习惯 Arch 流程的人；包可被 `yay` 搜索、可 `pacman -Q` 管理 |
-| **一键脚本** | `curl -fsSL https://a80815213.github.io/cutefish-arch/install.sh \| sudo bash` | 一条命令搞定，不需要 AUR |
+| **一键脚本** | `curl -fsSL https://repo-medusa.github.io/cutefish/install.sh \| sudo bash` | 一条命令搞定，不需要 AUR |
 | **手动配置** | 见下一节 | 需要完全可控，或写进自动化部署 |
 
 三条路装的是同一批预编译包——**都不会在本地编译 Skia 和 PDFium**，下载约 300 MB。
 
-AUR 引导包只做一件事：把签名公钥导入 pacman 的 keyring、把 `[cutefish-arch]`
-段写进 `/etc/pacman.conf`。桌面本体仍然来自本仓库的二进制包。这也是
-`archlinuxcn-keyring`、`chaotic-keyring` 用的模式，详见 [`aur/README.md`](aur/README.md)。
+AUR 引导包只做一件事：导入并验证仓库签名公钥、把 `[cutefish]` 段写进
+`/etc/pacman.conf`，并强制 `SigLevel = Required`。桌面本体仍然来自本仓库的二进制包。
+这也是 `archlinuxcn-keyring`、`chaotic-keyring` 用的模式，详见 [`aur/README.md`](aur/README.md)。
 
 ## 从零开始安装
 
@@ -94,69 +74,50 @@ AUR 引导包只做一件事：把签名公钥导入 pacman 的 keyring、把 `[
 - **操作系统**：Arch Linux 或任意衍生版（Manjaro、EndeavourOS、Garuda 等均可）
 - **架构**：x86_64（v3/v4 CPU 通用，baseline 编译，所有 x86_64 机器都能装）
 - **磁盘空间**：安装后约 2–3 GB；安装过程需要约 5 GB 临时空间
-- **网络**：能访问 GitHub Pages（`a80815213.github.io`）
-
-不需要重装系统，不需要 ISO，不需要 Docker——加一个仓库、装一个包即可。
+- **网络**：能访问 GitHub Pages（`repo-medusa.github.io`）
 
 ### 第一步：添加仓库
 
 编辑 `/etc/pacman.conf`，在文件末尾追加：
 
 ```
-[cutefish-arch]
-SigLevel = Required DatabaseOptional
-Server = https://a80815213.github.io/cutefish-arch
+[cutefish]
+SigLevel = Required
+Server = https://repo-medusa.github.io/cutefish/x86_64
 ```
 
-> **关于 `SigLevel`**：仓库里每个 `.pkg.tar.zst` 都有 CI 构建时生成的 `.sig`，
-> 但数据库 `cutefish-arch.db` 本身**没有**签名。所以这里写
-> `Required DatabaseOptional`——包必须验签，数据库不验。
+> **关于 `SigLevel`**：仓库里的每个 `.pkg.tar.zst` 都有 `.sig`，数据库
+> `cutefish.db` 也有 `.db.sig`。因此必须使用 `SigLevel = Required`，同时强制校验
+> 数据库和包签名；`install.sh` 和 AUR 引导包也使用这一设置，不会回退到 `Never`。
 >
-> 如果写成纯 `Required`，`pacman -Syy` 会因为数据库缺签名直接失败；
-> 写成 `Never` 则完全不验签。两者都不推荐。
->
-> 选了 `Required DatabaseOptional` 就必须按第三步导入公钥，否则 pacman 会报
-> `signature is unknown trust`。只想快速试用、不想折腾密钥的，可以把这一行改成
-> `SigLevel = Never`。
+> 如果未导入下面的公钥，`pacman -Syy` 会报 `signature is unknown trust`。
 
-### 第二步：刷新 pacman 数据库
+### 第二步：导入 GPG 公钥
+
+公钥发布在仓库 Pages 根目录，指纹为
+`DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`。**不要用 `pacman-key --recv-keys`**——
+这把钥匙没有发布到任何 keyserver。下载后先核对指纹，再本地导入并标记为信任：
+
+```bash
+curl -fsSLO https://repo-medusa.github.io/cutefish/cutefish-key.asc
+gpg --show-keys --with-fingerprint cutefish-key.asc
+sudo pacman-key --add cutefish-key.asc
+sudo pacman-key --lsign-key DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF
+```
+
+### 第三步：刷新 pacman 数据库
 
 ```bash
 sudo pacman -Syy
 ```
 
-这一步让 pacman 知道新仓库里有什么包。
-
-### 第三步：（可选）导入 GPG 公钥
-
-如果你在第一步把 `SigLevel` 改成了 `Required`，需要导入公钥。
-
-**不要用 `pacman-key --recv-keys`**——这把钥匙没有发布到任何 keyserver，会报
-`key "370981A465F83414" could not be looked up remotely`。公钥已经放在仓库根目录，
-下载后本地导入并标记为信任：
-
-```bash
-curl -O https://a80815213.github.io/cutefish-arch/cutefish-key.asc
-sudo pacman-key --add cutefish-key.asc
-sudo pacman-key --lsign-key CDB6BB70B885854F
-```
-
-公钥的主密钥是 `CDB6BB70B885854F`，实际签包用的是它的签名子密钥
-`370981A465F83414`——`--lsign-key` 标记主密钥后，子密钥的签名一并被信任。
+这一步让 pacman 知道新仓库里有什么包，并按 `SigLevel = Required` 校验 `cutefish.db` 的签名。
 
 ### 第四步：安装 Cutefish 桌面
 
 ```bash
 sudo pacman -S cutefish-desktop
 ```
-
-`cutefish-desktop` 是元包，装它等于装整套：compositor、core、toolkit、framework、
-filemanager、terminal、settings、calculator、clock、calendar、text-editor、
-video-player、preview、disk-utility、system-monitor、icon-theme、wallpapers、
-computer-use、installer，以及 xdg-desktop-portal。
-
-安装过程会拉取上游依赖（如 `accountsservice`、`polkit`、`packagekit`、
-`gsettings-desktop-schemas` 等），这些都是 Arch 官方仓库里的包，会自动解决。
 
 ### 第五步：重启并选择 Cutefish
 
@@ -247,39 +208,20 @@ sudo pacman -Rns cutefish-desktop cutefish-compositor cutefish-core \
   cutefish-toolkit cutefish-framework cutefish-qt-plugins
 ```
 
-然后从 `/etc/pacman.conf` 删掉 `[cutefish-arch]` 段。
+然后从 `/etc/pacman.conf` 删掉 `[cutefish]` 段。
 
 ### 从源码构建（开发者）
 
-如果你想在本地构建而不是用 CI 产物，在 Arch 容器里跑：
-
-```bash
-mkdir -p out
-docker run --rm -v "$PWD":/src -v "$PWD/out":/out -w /src \
-  archlinux:latest bash -c \
-  "pacman -Sy --noconfirm --needed archlinux-keyring && bash /src/ci/build-packages.sh"
-```
-
-产物在 `out/repo`：`.pkg.tar.zst` 加 `cutefish-local.db.tar.zst`，已经是一个
-可直接 `Server = file://...` 的 pacman 仓库。
-
-只构建某几个包（前提是它们的依赖已经在 `out/repo` 里）：
-
-```bash
-ci/build-packages.sh cutefish-icon-theme cutefish-wallpapers
-```
-
-GitHub Actions 里也是同一套：`build packages` 工作流手动触发，产物作为
-artifact 上传。没有配 push 触发——一次全量要编 Skia 和 PDFium，约一小时。
+见上面的「构建」一节。本地构建在 Arch 容器中运行 `ci/build-packages.sh`，产物输出到
+`/out`；发布用的 `ci/sign.sh` 会为包和仓库数据库生成签名，并组装 Pages 站点目录。
 
 ### 故障排查
 
 **安装时报 `target not found`**
 
-仓库没加对。检查 `/etc/pacman.conf` 里的 `[cutefish-arch]` 段，
-`Server` 行的 URL 是不是 `https://a80815213.github.io/cutefish-arch`（结尾**不要**
-带 `/$arch`——仓库文件就放在站点根目录，加了 `$arch` 会 404）。
-然后 `sudo pacman -Syy` 刷新。
+仓库没加对。检查 `/etc/pacman.conf` 里的 `[cutefish]` 段，
+`Server` 行的 URL 是不是 `https://repo-medusa.github.io/cutefish/x86_64`，
+并确认已按上面的步骤导入公钥。然后 `sudo pacman -Syy` 刷新。
 
 **安装时报 `dependency cycle` 或 `cannot resolve dependency`**
 
@@ -455,17 +397,18 @@ sudo mv /usr/share/libalpm/hooks/90-packagekit-refresh.hook{,.disabled}
 
 ### 签名状态
 
-GPG 主密钥 `CDB6BB70B885854F`（指纹 `95598D70F85BB291B38A8F5FCDB6BB70B885854F`），
-实际签包用的是它的签名子密钥 `370981A465F83414`。CI 构建时在容器内用
-`gpg --detach-sign` 为每个 `.pkg.tar.zst` 生成 `.sig`。
+GPG 主密钥指纹为 `DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`。CI 发布时用
+`ci/sign.sh` 为每个 `.pkg.tar.zst` 以及仓库数据库 `cutefish.db`、`cutefish.files`
+生成 `.sig`，并用公钥验证所有签名后才发布 Pages。
 
-公钥同时发布在仓库根目录（`cutefish-key.asc`）和源码树（`ci/cutefish-key.asc`），
-**不在任何 keyserver 上**，所以要本地导入：
+公钥同时发布在仓库 Pages 根目录（`https://repo-medusa.github.io/cutefish/cutefish-key.asc`）
+和源码树（`ci/cutefish-key.asc`），**不在任何 keyserver 上**，所以要本地导入：
 
 ```bash
-curl -O https://a80815213.github.io/cutefish-arch/cutefish-key.asc
+curl -fsSLO https://repo-medusa.github.io/cutefish/cutefish-key.asc
+gpg --show-keys --with-fingerprint cutefish-key.asc
 sudo pacman-key --add cutefish-key.asc
-sudo pacman-key --lsign-key CDB6BB70B885854F
+sudo pacman-key --lsign-key DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF
 ```
 
 ## 几个刻意的选择
@@ -490,22 +433,21 @@ sudo pacman-key --lsign-key CDB6BB70B885854F
 ## 待办
 
 - [x] 流水线跑通：`lzfse`、`cutefish-icon-theme`、`cutefish-wallpapers`、`cutefish-plymouth-theme` 四个包在 CI 容器里构建成功（2026-12-04）
-- [x] 全量构建跑通：24 个包全部构建成功，12 项验证检查通过（2026-12-05）
-- [x] 缓存持久化：构建缓存命中后二次构建从 ~50 分钟降至 ~53 秒
-- [x] 发布到 GitHub Pages：`https://a80815213.github.io/cutefish-arch/`
-- [x] GPG 签名：密钥已生成，26 个包全部有 `.sig`，公钥发布在站点根目录 `cutefish-key.asc`
-- [ ] 数据库签名：`cutefish-arch.db` 目前没有 `.db.sig`，所以 `SigLevel` 只能写
-      `Required DatabaseOptional`。要支持纯 `Required` 需要让 CI 额外生成数据库签名
+- [x] 构建流程：`ci/packages.sh` 列出 26 个包，`ci/sign.sh` 在发布前签名并验证包和数据库
+- [x] 增量复用：每日任务先用 Pages 上已有包及其 `.sig` 校验，只重建上游有变化的包
+- [x] 发布到 GitHub Pages：`https://repo-medusa.github.io/cutefish/`
+- [x] GPG 签名：公钥发布在站点根目录 `cutefish-key.asc`（指纹 `DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`）
+- [x] 数据库签名：`ci/sign.sh` 为 `cutefish.db` / `cutefish.files` 生成 `.sig`，仓库使用 `SigLevel = Required`
 - [x] Hyper-V / VMBus 兼容：`hyperv_drm` 不在 PCI 总线上，`drmGetDevices2()` 返回 0 个设备，
       `cutefish-compositor` 从 `-3` 起在枚举为空时回落扫描 `/dev/dri/card*`
 - [x] `cutefish-computer-use`（Rust MCP server）已打包
 - [x] `cutefish-installer`（系统安装器）已打包
 - [ ] `cutefish-webkit` 尚未打包：完整 WebKit 移植需 13 CPU 小时构建，不适合 CI，待后续处理
-- [x] `cutefish-arch` 仓库已创建，ISO 构建改用本仓库的 pacman 包，删掉二进制移植步骤
-- [x] 每次上游提交自动 bump pin 的脚本：`bump-pins.yml` 工作流每日检查上游仓库，自动更新 PKGBUILD 中的 commit pin；`arke` 跟随 `Koimsurai/Arke` 最新一个带 Linux 包的 release 资产（版本、下载地址、sha256 一并更新）
-- [x] AUR 引导包 `cutefish-arch-repo`：虚拟机端到端验证通过——清空仓库段和公钥后
-      安装该包，`pacman.conf` 段、公钥完全信任、`pacman -Syy`、`SigLevel=Required` 下验签、
-      重复安装幂等，全部正常
+- [x] `repo-medusa/cutefish` 仓库已建立，使用 `[cutefish]` 仓库名和 x86_64 Pages 路径
+- [x] 上游自动跟踪：每日任务运行 `ci/bump-pins.sh`，检查 `cutefish-compositor` 与
+      `cutefish-settings` 的上游 commit pin，只有变化时才更新并重建
+- [ ] AUR 引导包 `cutefish-arch-repo`：已更新为 `repo-medusa/cutefish` 与强制 `Required` 验签，
+      需要在 VM 中重新做端到端验证
 - [ ] AUR 正式发布：`aur/cutefish-arch-repo` 已就绪，需要 AUR 账号 `git push`，
       步骤见 [`aur/README.md`](aur/README.md)
 

@@ -1,7 +1,7 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 #
 # A bootstrap package, not the desktop itself. It carries the repository's
-# signing key and, on install, writes the [cutefish-arch] section into
+# signing key and, on install, writes the [cutefish] section into
 # /etc/pacman.conf. After that `pacman -S cutefish-desktop` just works, with
 # no repository editing and no pacman-key commands from the user.
 #
@@ -12,10 +12,10 @@
 # the packages already exist.
 pkgname=cutefish-arch-repo
 pkgver=1
-pkgrel=2
-pkgdesc="Configure the cutefish-arch pacman repository (signing key and repo entry)"
+pkgrel=3
+pkgdesc="Configure the cutefish pacman repository (signing key and repo entry)"
 arch=('any')
-url="https://github.com/a80815213/cutefish-arch"
+url="https://github.com/repo-medusa/cutefish"
 license=('MIT')
 depends=('pacman')
 install=cutefish-arch-repo.install
@@ -23,18 +23,18 @@ install=cutefish-arch-repo.install
 # signing key is ever rotated; when that happens pkgver and this checksum move
 # together.
 #
-# It is fetched as cutefish-key.gpg on purpose: makepkg treats any source whose
+# It is fetched as medusa-DD1EA343.gpg on purpose: makepkg treats any source whose
 # name ends in .asc or .sig as a detached signature and tries to verify the
 # matching file with it. This file *is* the public key, not a signature, so
 # that check fails with "one or more PGP signatures could not be verified".
 # A .gpg name sidesteps the check; gpg still reads the ASCII-armoured content.
-source=("cutefish-key.gpg::https://a80815213.github.io/cutefish-arch/cutefish-key.asc")
+source=("medusa-DD1EA343.gpg::https://repo-medusa.github.io/cutefish/cutefish-key.asc")
 # Hash of the file as served (LF line endings). It is the same object CI
 # publishes from ci/cutefish-key.asc; .gitattributes marks *.asc as binary so
 # a Windows checkout cannot rewrite the line endings and change this value.
-sha256sums=('f82625eec417aac08d31e771fb976ce2aeb07b8b582cb41b6545072c2a600286')
+sha256sums=('1a45309921f7bf4204d26f9cec8d41350adb951e0bc8667fbb8d2820223de165')
 
 package() {
-  install -Dm644 "$srcdir/cutefish-key.gpg" \
-    "$pkgdir/usr/share/cutefish-arch/cutefish-key.asc"
+  install -Dm644 "$srcdir/medusa-DD1EA343.gpg" \
+    "$pkgdir/usr/share/cutefish/cutefish-key.asc"
 }
