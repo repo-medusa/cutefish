@@ -1,32 +1,24 @@
 #!/usr/bin/env bash
-# Follow upstream: when an upstream default branch moves, or an upstream
-# GitHub release publishes a newer asset, update the corresponding PKGBUILD
-# so the build workflow rebuilds and republishes the package.
+# Keep the two os-medusa fork pins in sync with their `main` branches.
 #
-# Two kinds of pins are handled:
+# Only packaging/cutefish-compositor/PKGBUILD (os-medusa/cutefish-compositor)
+# and packaging/cutefish-settings/PKGBUILD (os-medusa/settings) are updated.
+# Every other package stays on its official upstream pin.
 #
-# 1. Git commit pins:
-#      pkgver=1.0.r84076e5f
-#      source=("git+https://github.com/OWNER/REPO.git#commit=84076e5fcbadda...")
-#    Both the full commit pin and the short hash embedded in pkgver change
-#    together: the build workflow reuses a cached package when pkgver/pkgrel
-#    are unchanged, so bumping only #commit= would silently keep publishing
-#    the old build. pkgrel is reset to 1 when pkgver changes.
+# Both the full commit pin and pkgver change together: the build workflow
+# reuses a cached package when pkgver/pkgrel are unchanged. pkgver gains an
+# increasing numeric serial before the short hash (1.0.ref3b5b73 ->
+# 1.0.1.r<new hash>), so it is always greater than the old version even when
+# the new commit hash sorts lower. pkgrel is reset to 1.
 #
-# 2. GitHub release assets (e.g. arke, repackaged from the upstream Arch
-#    package):
-#      pkgver=0.14.1rc.1
-#      source=("arke-...::https://github.com/OWNER/REPO/releases/download/v0.14.1-rc.1/arke-...")
-#      sha256sums=('<64 hex>')
-#    The newest non-draft release that actually carries a matching asset is
-#    picked (upstream may publish stable releases without Linux files while
-#    Linux is in preview). The asset name, download URL, pkgver (the release
-#    version with '-' removed, the way nFPM names it for Arch) and the
-#    sha256 (from the asset's API digest) are all updated together, and
-#    pkgrel is reset to 1.
-#
-# Only files under packaging/*/PKGBUILD are touched. Packages without a git
-# or release-asset source are skipped. Runs are safe to repeat.
+# Interface:
+#   ci/bump-pins.sh
+# Environment:
+#   DRY_RUN=1       print planned updates without writing files
+#   GH_TOKEN=...    optional GitHub API token (raises rate limit)
+#   GITHUB_OUTPUT   optional file; receives changed=true|false
+# Output:
+#   per-fork status lines and a final "changed=true|false"
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,191 +27,143 @@ CHANGED=false
 
 api_get() {
   local url="$1"
-  local args=(-sS --max-time 30 -H 'Accept: application/vnd.github+json')
+  local args=(-fsS --max-time 30 -H 'Accept: application/vnd.github+json'
+    -H 'User-Agent: cutefish-arch-bump-pins')
   if [ -n "${GH_TOKEN:-}" ]; then
     args+=(-H "Authorization: Bearer ${GH_TOKEN}")
   fi
   curl "${args[@]}" "$url" 2>/dev/null || true
 }
 
-# Get the latest commit SHA of a GitHub repo's default branch. /commits/HEAD
-# always resolves to the default branch, so a renamed default branch does not
-# break this check.
-latest_sha() {
+latest_main_sha() {
   local owner_repo="$1"
-  api_get "https://api.github.com/repos/${owner_repo}/commits/HEAD" \
-    | python3 -c 'import json,sys
+  api_get "https://api.github.com/repos/${owner_repo}/commits/main" \
+    | python3 -c 'import json, sys
 try:
-    d=json.load(sys.stdin)
-    print(d.get("sha",""))
+    d = json.load(sys.stdin)
+    sha = d.get("sha", "")
+    if isinstance(sha, str) and len(sha) == 40 and all(c in "0123456789abcdef" for c in sha):
+        print(sha)
 except Exception:
-    print("")' 2>/dev/null || true
+    pass' 2>/dev/null || true
 }
 
-# Find the newest non-draft GitHub release that has an asset matching the
-# current asset's name pattern (with the version tag replaced by {ver}).
-# Prints "tag|asset|sha256|pkgver" or nothing. Releases without a matching
-# asset are skipped, so a stable release that ships Windows only does not
-# hide an RC that does ship Linux files.
-latest_release() {
-  local owner_repo="$1" pattern="$2"
-  api_get "https://api.github.com/repos/${owner_repo}/releases?per_page=30" \
-    | python3 -c 'import json,sys,re
-owner_repo, pattern = sys.argv[1], sys.argv[2]
-rx = re.compile("^" + re.escape(pattern).replace(re.escape("{ver}"), "(.+)") + "$")
-try:
-    rels = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-if not isinstance(rels, list):
-    sys.exit(0)
-for rel in rels:
-    if rel.get("draft"):
-        continue
-    tag = (rel.get("tag_name") or "").lstrip("v")
-    if not tag:
-        continue
-    for a in rel.get("assets") or []:
-        m = rx.match(a.get("name",""))
-        if not m:
-            continue
-        digest = (a.get("digest") or "")
-        if not digest.startswith("sha256:"):
-            continue
-        ver = m.group(1).replace("-", "")
-        print("|".join([tag, a["name"], digest[7:], ver]))
-        sys.exit(0)
-' "$owner_repo" "$pattern" 2>/dev/null || true
-}
+# Only these forks are ever touched.
+TARGETS=(
+  "cutefish-compositor|os-medusa/cutefish-compositor"
+  "cutefish-settings|os-medusa/settings"
+)
 
-for pkgfile in "$ROOT"/packaging/*/PKGBUILD; do
-  [ -f "$pkgfile" ] || continue
-  pkgname="$(basename "$(dirname "$pkgfile")")"
+for entry in "${TARGETS[@]}"; do
+  pkg="${entry%%|*}"
+  owner_repo="${entry#*|}"
+  pkgfile="$ROOT/packaging/$pkg/PKGBUILD"
 
-  # ---- 1. git commit pin -------------------------------------------------
-  parsed=$(python3 - "$pkgfile" <<'PY' 2>/dev/null
+  [ -f "$pkgfile" ] || { echo "$pkg: PKGBUILD missing, skipping"; continue; }
+
+  printf '%-34s %s @ main\n' "$pkg" "$owner_repo"
+
+  parsed=$(python3 - "$pkgfile" "$owner_repo" <<'PY'
 import re, sys
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-m = re.search(r'git\+https://github\.com/([^\s"\']+\.git)#commit=([0-9a-f]{40})', text)
-if m:
-    print(m.group(1) + "|" + m.group(2))
+path, expected = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8", errors="replace").read()
+m = re.search(r'git\+https://github\.com/([^\s"\']+?)(?:\.git)?#commit=([0-9a-f]{40})', text)
+if not m:
+    sys.exit(0)
+owner_repo, pin = m.group(1), m.group(2)
+if owner_repo != expected:
+    print("MISMATCH|" + owner_repo + "|" + pin)
+else:
+    print("OK|" + pin)
 PY
   )
 
-  if [ -n "$parsed" ]; then
-    owner_repo="${parsed%%|*}"
-    pin="${parsed##*|}"
-    owner_repo="${owner_repo%.git}"
-
-    printf '%-34s %s @ %.8s\n' "$pkgname" "$owner_repo" "$pin"
-
-    latest=$(latest_sha "$owner_repo")
-    if [ "${#latest}" -ne 40 ]; then
-      echo "  could not resolve upstream HEAD, skipping"
+  case "$parsed" in
+    OK\|*)
+      pin="${parsed#OK|}"
+      ;;
+    MISMATCH\|*)
+      actual="${parsed#MISMATCH|}"
+      actual="${actual%%|*}"
+      echo "  source points at ${actual} (expected ${owner_repo}), skipping"
       continue
-    fi
-
-    if [ "$latest" = "$pin" ]; then
-      echo "  up to date"
+      ;;
+    *)
+      echo "  no GitHub commit pin found, skipping"
       continue
-    fi
+      ;;
+  esac
 
-    echo "  NEW: ${latest:0:8} (was ${pin:0:8})"
-    [ "$DRY_RUN" = "1" ] && continue
-
-    # Update #commit=<old> -> <new> everywhere in the file, and the short hash
-    # in pkgver (1.0.r<8 hex> -> 1.0.r<new 8 hex>). Reset pkgrel to 1 so the
-    # cache key changes and the new source is actually compiled.
-    python3 - "$pkgfile" "$pin" "$latest" <<'PY'
-import re, sys
-path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
-text = open(path, encoding="utf-8", errors="replace").read()
-text = text.replace("#commit=" + old, "#commit=" + new)
-
-# Most pkgvers embed the short commit after "r": 1.0.r84076e5f (or a 7-hex
-# variant like 1.0.re863c4f). Replace that hash segment with the new one.
-pat = re.compile(r'^(pkgver=[^ \t]*?\.r)[0-9a-f]{7,8}\b', re.M)
-text, n = pat.subn(lambda m: m.group(1) + new[:8], text, count=1)
-
-# A few pinned packages have a plain version (e.g. 1.0.0) with no r<hash>
-# segment. Appending .r<hash> there makes the cache key track the commit too;
-# otherwise pkgver would not change and the old package would be reused.
-if n == 0:
-    text = re.sub(r'^(pkgver=[^\n]+)$',
-                  lambda m: m.group(1) + '.r' + new[:8], text, count=1, flags=re.M)
-
-# Reset pkgrel to 1 for the new upstream version (standard Arch practice).
-text = re.sub(r'^pkgrel=[0-9]+', 'pkgrel=1', text, count=1, flags=re.M)
-# Preserve LF endings (CRLF in PKGBUILD makes makepkg refuse to source it).
-open(path, "wb").write(text.replace("\r\n", "\n").encode("utf-8"))
-PY
-    CHANGED=true
+  latest=$(latest_main_sha "$owner_repo")
+  if [ "${#latest}" -ne 40 ]; then
+    echo "  could not resolve ${owner_repo} main, skipping"
     continue
   fi
 
-  # ---- 2. GitHub release asset pin --------------------------------------
-  rel=$(python3 - "$pkgfile" <<'PY' 2>/dev/null
-import re, sys
-text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-m = re.search(r'source=\("[^"]*::https://github\.com/([^/]+/[^/]+)/releases/download/v([^/]+)/([^"]+)"', text)
-if m:
-    print("|".join(m.groups()))
+  if [ "$latest" = "$pin" ]; then
+    echo "  up to date (${pin:0:8})"
+    continue
+  fi
+
+  echo "  NEW: ${latest:0:8} (was ${pin:0:8})"
+  if [ "$DRY_RUN" = "1" ]; then
+    continue
+  fi
+
+  newver=$(python3 - "$pkgfile" "$owner_repo" "$pin" "$latest" <<'PY'
+import os, re, stat, sys, tempfile
+path, expected, old, new = sys.argv[1:5]
+text = open(path, encoding="utf-8", errors="replace").read()
+
+m = re.search(r'git\+https://github\.com/([^\s"\']+?)(?:\.git)?#commit=([0-9a-f]{40})', text)
+if not m or m.group(1) != expected or m.group(2) != old:
+    sys.exit("commit pin changed while updating")
+
+mver = re.search(r'^pkgver=([^\n]+)$', text, re.M)
+if not mver:
+    sys.exit("pkgver line not found")
+oldver = mver.group(1).strip()
+
+# 1.0.r<hex> or 1.0.<serial>.r<hex>: move the numeric serial forward so the
+# new pkgver is always greater, regardless of how the new hash sorts.
+mv = re.match(r'^(\d+\.\d+)(?:\.(\d+))?\.r[0-9a-f]{7,40}$', oldver)
+if not mv:
+    sys.exit("unexpected pkgver format: " + oldver)
+base = mv.group(1)
+serial = int(mv.group(2) or 0) + 1
+newver = f"{base}.{serial}.r{new[:8]}"
+
+updated = text.replace("#commit=" + old, "#commit=" + new, 1)
+if updated == text:
+    sys.exit("commit pin replacement failed")
+updated, n = re.subn(r'^pkgver=[^\n]+$', 'pkgver=' + newver, updated, count=1, flags=re.M)
+if n != 1:
+    sys.exit("pkgver replacement failed")
+updated = re.sub(r'^pkgrel=[0-9]+', 'pkgrel=1', updated, count=1, flags=re.M)
+updated = updated.replace("\r\n", "\n")
+
+directory = os.path.dirname(os.path.abspath(path))
+mode = stat.S_IMODE(os.stat(path).st_mode)
+fd, tmp = tempfile.mkstemp(prefix=".PKGBUILD.", dir=directory, text=True)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+        f.write(updated)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+except Exception:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
+print(newver)
 PY
   )
-  [ -n "$rel" ] || continue
-
-  owner_repo="${rel%%|*}"
-  rest="${rel#*|}"
-  old_tag="${rest%%|*}"
-  old_asset="${rest#*|}"
-  if [[ "$old_asset" != *"$old_tag"* ]]; then
-    echo "$pkgname: asset name does not embed its tag, skipping"
-    continue
-  fi
-  pattern="${old_asset/"$old_tag"/"{ver}"}"
-
-  printf '%-34s %s %s @ %s\n' "$pkgname" "$owner_repo" "$old_asset" "$old_tag"
-
-  latest=$(latest_release "$owner_repo" "$pattern")
-  if [ -z "$latest" ]; then
-    echo "  could not resolve latest release asset, skipping"
-    continue
-  fi
-  new_tag="${latest%%|*}"
-  rest="${latest#*|}"
-  new_asset="${rest%%|*}"
-  rest="${rest#*|}"
-  new_sha="${rest%%|*}"
-  new_pkgver="${rest#*|}"
-
-  if [ "$new_tag" = "$old_tag" ] && [ "${#new_sha}" -eq 64 ]; then
-    echo "  up to date"
-    continue
-  fi
-
-  echo "  NEW: ${new_tag} (was ${old_tag})"
-  [ "$DRY_RUN" = "1" ] && continue
-
-  # Update the release tag in the download URL, the asset file name (both
-  # sides of the :: rename), pkgver, the checksum and pkgrel.
-  python3 - "$pkgfile" "$old_tag" "$new_tag" "$old_asset" "$new_asset" "$new_pkgver" "$new_sha" <<'PY'
-import re, sys
-path, old_tag, new_tag, old_asset, new_asset, new_ver, new_sha = sys.argv[1:8]
-text = open(path, encoding="utf-8", errors="replace").read()
-text = text.replace("/releases/download/v" + old_tag + "/", "/releases/download/v" + new_tag + "/")
-text = text.replace(old_asset, new_asset)
-text = re.sub(r'^pkgver=[^\n]+', 'pkgver=' + new_ver, text, count=1, flags=re.M)
-text, n = re.subn(r"(sha256sums=\(')[0-9a-f]{64}('\))",
-                  lambda m: m.group(1) + new_sha + m.group(2), text, count=1)
-if n == 0:
-    sys.exit("sha256sums line not found")
-text = re.sub(r'^pkgrel=[0-9]+', 'pkgrel=1', text, count=1, flags=re.M)
-open(path, "wb").write(text.replace("\r\n", "\n").encode("utf-8"))
-PY
+  echo "  bumped to pkgver=${newver}"
   CHANGED=true
 done
 
-echo "changed=${CHANGED}"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "changed=${CHANGED}" >> "$GITHUB_OUTPUT"
 fi
+echo "changed=${CHANGED}"
