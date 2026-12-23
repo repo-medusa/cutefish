@@ -30,7 +30,7 @@ jobs:
           ref: main
       - id: plan
         run: |
-          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+          if [[ $GITHUB_EVENT_NAME == schedule || $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
             bash ci/bump-pins.sh
             git add packaging/cutefish-{compositor,settings}/PKGBUILD
             if ! git diff --cached --quiet; then
@@ -38,7 +38,7 @@ jobs:
               git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
               git commit -m 'Update Medusa source pins'
               git push origin HEAD:main
-            elif [[ $(curl -fsS https://repo-medusa.github.io/cutefish/revision) == "$(git rev-parse HEAD)" ]]; then
+            elif [[ $GITHUB_EVENT_NAME == schedule && $(curl -fsS https://repo-medusa.github.io/cutefish/revision) == "$(git rev-parse HEAD)" ]]; then
               exit 0
             fi
           fi
