@@ -1,39 +1,35 @@
-# cutefish
+# Cutefish для Arch Linux
 
-Cutefish 桌面环境移植到 **Arch Linux** 的打包仓库。
+Русский · [English](readme.en-en.md)
 
-目标很简单：让一个已经在跑 Arch Linux（或任意衍生版）的人，
-加一个仓库、`pacman -S cutefish-desktop`，重启后就能在登录界面选到 Cutefish。
-不需要重装系统，不需要 ISO。
+Cutefish можно установить рядом с текущим рабочим окружением в **Arch Linux** и дистрибутивах на его основе. Подключите репозиторий, установите `cutefish-desktop` через pacman, перезагрузитесь и выберите Cutefish на экране входа. Скачивать ISO и переустанавливать систему не нужно.
 
-本仓库 `repo-medusa/cutefish` 负责把 Cutefish 编成 pacman 包，发布成二进制仓库；
-ISO 构建可以复用本仓库的 pacman 包，只需在 `packages.x86_64` 里写 `cutefish-desktop`。
+В `repo-medusa/cutefish` мы собираем и публикуем готовые пакеты для pacman. Если вы собираете свой ISO, подключите репозиторий в сборочном окружении и добавьте `cutefish-desktop` в `packages.x86_64`.
 
-## 包清单
+## Пакеты
 
-26 个包，顺序即依赖顺序。上游是 22 个独立 CMake 工程，这里按上游仓库一对一拆，
-例外是 `lzfse`（见下）。
+Ниже перечислены 26 пакетов в порядке сборки с учётом зависимостей. Большинство из них соответствуют отдельным проектам CMake в апстриме. Всего таких проектов 22. Библиотеку `lzfse` мы упаковываем отдельно.
 
-| 包 | 来源 | 说明 |
+| Пакет | Источник | Назначение |
 |---|---|---|
-| `lzfse` | lzfse/lzfse | Arch 官方仓库没有，`filemanager` 又要链它，只能自带 |
-| `cutefish-toolkit` | cutefishos/cutefish-toolkit | QML 控件库，**从源码编 Skia**，最慢的一个 |
-| `cutefish-framework` | cutefishos/cutefish-framework | 系统服务框架，**从源码编 PDFium** |
-| `cutefish-ghostty-vt` | ghostty 1.0.1 发布包 | `terminal` 的静态依赖，需要固定版本 Zig 0.17.1 |
-| `cutefish-icon-theme` / `-wallpapers` / `-plymouth-theme` | icons / wallpapers / plymouth-theme | 纯数据 |
-| `cutefish-core` | cutefish-core | 会话服务、DBus |
-| `cutefish-qt-plugins` | qt-plugins | Qt 6 平台主题插件 |
-| `cutefish-compositor` | cutefish-compositor | Wayland 合成器，装 `wayland-sessions/cutefish-wayland.desktop` |
-| `cutefish-dm` | cutefish-dm | 自带登录器，PAM 与 sysusers 由本仓库提供 |
-| `cutefish-filemanager` / `-terminal` / `-settings` / `-system-monitor` / `-text-editor` / `-calculator` / `-clock` / `-disk-utility` / `-preview` / `-video-player` / `-calendar` | 各自仓库 | 应用 |
-| `xdg-desktop-portal-cutefish` | xdg-desktop-portal-cutefish | 文件选择框、截图、屏幕共享 |
-| `cutefish-desktop` | 本仓库 | 元包，装它等于装整套 |
-| `cutefish-computer-use` | cutefish-computer-use | MCP server，agent 操控桌面（Rust） |
-| `cutefish-installer` | cutefish-installer | 系统安装器 |
+| `lzfse` | lzfse/lzfse | Библиотека для файлового менеджера. В официальных репозиториях Arch её нет |
+| `cutefish-toolkit` | cutefishos/cutefish-toolkit | Компоненты интерфейса QML. Дольше всех собирается из-за сборки **Skia из исходников** |
+| `cutefish-framework` | cutefishos/cutefish-framework | Основа системных служб. Включает сборку **PDFium из исходников** |
+| `cutefish-ghostty-vt` | Выпуск ghostty 1.0.1 | Статическая библиотека для терминала. Требуется Zig 0.17.1 |
+| `cutefish-icon-theme` / `-wallpapers` / `-plymouth-theme` | icons / wallpapers / plymouth-theme | Значки, обои и тема загрузочного экрана |
+| `cutefish-core` | cutefish-core | Службы сеанса и D-Bus |
+| `cutefish-qt-plugins` | qt-plugins | Плагин платформенной темы Qt 6 |
+| `cutefish-compositor` | os-medusa/cutefish-compositor | Композитор Wayland. Устанавливает `wayland-sessions/cutefish-wayland.desktop` |
+| `cutefish-dm` | cutefish-dm | Менеджер входа. Конфигурации PAM и sysusers поставляются из этого репозитория |
+| `cutefish-filemanager` / `-terminal` / `-settings` / `-system-monitor` / `-text-editor` / `-calculator` / `-clock` / `-disk-utility` / `-preview` / `-video-player` / `-calendar` | Отдельные репозитории, включая os-medusa/settings | Приложения рабочего стола |
+| `xdg-desktop-portal-cutefish` | xdg-desktop-portal-cutefish | Выбор файлов, снимки экрана и демонстрация экрана |
+| `cutefish-desktop` | Этот репозиторий | Метапакет для установки рабочего окружения |
+| `cutefish-computer-use` | cutefish-computer-use | MCP-сервер на Rust, через который агенты управляют рабочим столом |
+| `cutefish-installer` | cutefish-installer | Установщик системы |
 
-## 构建
+## Сборка пакетов
 
-在 Arch 容器里构建，不需要本机装 Arch：
+Для сборки используется контейнер с Arch Linux. На основной системе Arch не требуется:
 
 ```bash
 mkdir -p incoming
@@ -44,267 +40,231 @@ docker run --rm \
   archlinux:base bash /src/ci/build-packages.sh
 ```
 
-构建产物在 `incoming/`。`ci/sign.sh` 随后为包和仓库数据库生成签名，并把
-`install.sh`、`cutefish-key.asc`、`index.html` 一起组装到 `site/`，由 GitHub Pages 发布。
+В контейнере пакеты попадают в `/out`, на основной системе — в `incoming/`. Перед публикацией `ci/sign.sh` подписывает пакеты и базы репозитория, затем помещает их в `site/` вместе с `install.sh`, `cutefish-key.asc` и `index.html`. Содержимое этого каталога публикуется на GitHub Pages.
 
-GitHub Actions 的 `build-packages.yml` 手动触发时执行全量重建；每日定时任务只重建
-上游发生变更的包（`INCREMENTAL=true`，复用前先验证 Pages 上已有包的签名），并在有
-pin 变化时提交更新。
+В `build-packages.yml` по умолчанию включена **инкрементальная сборка** при пуше в `main`, по расписанию и при ручном запуске. В режиме `INCREMENTAL=true` готовый пакет используется повторно, если имя файла совпадает с ожидаемым и подпись проходит проверку. Чтобы пересобрать все пакеты, при ручном запуске отметьте **Force rebuild**.
 
-## 安装方式
+Ежедневное задание проверяет, появились ли новые коммиты композитора и настроек. Если да, оно обновляет закреплённые версии в репозитории. Если версии не изменились и опубликованная ревизия совпадает с `main`, сборка пропускается.
 
-三种，按省事程度排：
+## Способы установки
 
-| 方式 | 命令 | 适合 |
+Во всех случаях устанавливаются одни и те же готовые пакеты. Объём загрузки — около 300 МБ. **Собирать Skia и PDFium на своём компьютере не нужно.**
+
+| Способ | Команда | Когда выбрать |
 |---|---|---|
-| **AUR 引导包** | `yay -S cutefish-arch-repo`<br>然后 `sudo pacman -Syy && sudo pacman -S cutefish-desktop` | 习惯 Arch 流程的人；包可被 `yay` 搜索、可 `pacman -Q` 管理 |
-| **一键脚本** | `curl -fsSL https://repo-medusa.github.io/cutefish/install.sh \| sudo bash` | 一条命令搞定，不需要 AUR |
-| **手动配置** | 见下一节 | 需要完全可控，或写进自动化部署 |
+| Скрипт установки | `curl -fsSL https://repo-medusa.github.io/cutefish/install.sh \| sudo bash` | Для установки одной командой без AUR |
+| Настройка вручную | [Пошаговая инструкция](#ручная-установка) | Для полного контроля или автоматизации развёртывания |
+| Пакет подключения репозитория из AUR (ещё не опубликован) | После публикации: `yay -S cutefish-arch-repo`, затем `sudo pacman -Syy && sudo pacman -S cutefish-desktop` | Чтобы управлять настройками репозитория как пакетом через `yay` и `pacman -Q` |
 
-三条路装的是同一批预编译包——**都不会在本地编译 Skia 和 PDFium**，下载约 300 MB。
+Пакет из AUR проверяет и импортирует открытый ключ, добавляет секцию `[cutefish]` в `/etc/pacman.conf` и задаёт `SigLevel = Required`. Само окружение по-прежнему устанавливается из нашего бинарного репозитория. Похожим образом работают `archlinuxcn-keyring` и `chaotic-keyring`. Подробнее — в [`aur/README.md`](aur/README.md).
 
-AUR 引导包只做一件事：导入并验证仓库签名公钥、把 `[cutefish]` 段写进
-`/etc/pacman.conf`，并强制 `SigLevel = Required`。桌面本体仍然来自本仓库的二进制包。
-这也是 `archlinuxcn-keyring`、`chaotic-keyring` 用的模式，详见 [`aur/README.md`](aur/README.md)。
+## Ручная установка
 
-## 从零开始安装
+### Требования
 
-### 前提
+- **Система:** Arch Linux или дистрибутив на его основе, например Manjaro, EndeavourOS или Garuda.
+- **Архитектура:** базовая x86_64, включая процессоры с поддержкой v3 и v4.
+- **Место на диске:** около 2–3 ГБ после установки и примерно 5 ГБ для временных файлов во время установки.
+- **Сеть:** доступ к GitHub Pages по адресу `repo-medusa.github.io`.
 
-- **操作系统**：Arch Linux 或任意衍生版（Manjaro、EndeavourOS、Garuda 等均可）
-- **架构**：x86_64（v3/v4 CPU 通用，baseline 编译，所有 x86_64 机器都能装）
-- **磁盘空间**：安装后约 2–3 GB；安装过程需要约 5 GB 临时空间
-- **网络**：能访问 GitHub Pages（`repo-medusa.github.io`）
+### 1. Подключите репозиторий
 
-### 第一步：添加仓库
+Добавьте в конец `/etc/pacman.conf`:
 
-编辑 `/etc/pacman.conf`，在文件末尾追加：
-
-```
+```ini
 [cutefish]
 SigLevel = Required
 Server = https://repo-medusa.github.io/cutefish/x86_64
 ```
 
-> **关于 `SigLevel`**：仓库里的每个 `.pkg.tar.zst` 都有 `.sig`，数据库
-> `cutefish.db` 也有 `.db.sig`。因此必须使用 `SigLevel = Required`，同时强制校验
-> 数据库和包签名；`install.sh` 和 AUR 引导包也使用这一设置，不会回退到 `Never`。
->
-> 如果未导入下面的公钥，`pacman -Syy` 会报 `signature is unknown trust`。
+У каждого файла `.pkg.tar.zst` есть подпись `.sig`, а у базы `cutefish.db` — подпись `cutefish.db.sig`. Настройка `SigLevel = Required` обязывает pacman проверять подписи и пакетов, и баз. Ни установщик, ни пакет подключения репозитория не меняют это значение на `Never`.
 
-### 第二步：导入 GPG 公钥
+Импортируйте ключ **до обновления баз**, иначе `pacman -Syy` может сообщить об ошибке `signature is unknown trust`.
 
-公钥发布在仓库 Pages 根目录，指纹为
-`DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`。**不要用 `pacman-key --recv-keys`**——
-这把钥匙没有发布到任何 keyserver。下载后先核对指纹，再本地导入并标记为信任：
+### 2. Импортируйте открытый ключ GPG
+
+Ключ опубликован на GitHub Pages, но его нет на серверах ключей. **Не используйте `pacman-key --recv-keys`.** Скачайте ключ и выведите его отпечаток:
 
 ```bash
 curl -fsSLO https://repo-medusa.github.io/cutefish/cutefish-key.asc
 gpg --show-keys --with-fingerprint cutefish-key.asc
+```
+
+Продолжайте только при полном совпадении отпечатка с `DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`. Импортируйте ключ и подпишите его локально:
+
+```bash
 sudo pacman-key --add cutefish-key.asc
 sudo pacman-key --lsign-key DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF
 ```
 
-### 第三步：刷新 pacman 数据库
+### 3. Обновите базы pacman
 
 ```bash
 sudo pacman -Syy
 ```
 
-这一步让 pacman 知道新仓库里有什么包，并按 `SigLevel = Required` 校验 `cutefish.db` 的签名。
+Команда загрузит список пакетов и проверит подпись `cutefish.db`.
 
-### 第四步：安装 Cutefish 桌面
+### 4. Установите рабочее окружение
 
 ```bash
 sudo pacman -S cutefish-desktop
 ```
 
-### 第五步：重启并选择 Cutefish
+### 5. Перезагрузитесь и выберите Cutefish
 
 ```bash
 sudo reboot
 ```
 
-重启后在登录界面（sddm / gdm / lightdm）的会话选择器里选 **Cutefish (Wayland)**
-或 **Cutefish** 即可。
+На экране входа SDDM, GDM или LightDM откройте меню сеансов и выберите **Cutefish (Wayland)** или **Cutefish**.
 
-> **不会动你现在的桌面。** `cutefish-dm` 装了但不 enable，现有的 sddm/gdm
-> 照常工作，Cutefish 只是多出一个登录选项。想换成 Cutefish 自己的登录器
-> （`cutefish-dm`），装完后执行：
->
-> ```bash
-> sudo systemctl enable cutefish-dm
-> ```
-
-### 第六步：首次登录
-
-首次进入 Cutefish 桌面时：
-
-1. **区域设置**——Cutefish 会引导你选时区、键盘布局、语言
-2. **用户目录**——如果装了 `xdg-user-dirs`，文件夹名称会本地化
-3. **应用商店**——Cutefish 的应用商店如果可用，可以从这里装额外应用
-
-### 验证安装是否成功
-
-登录后，打开终端（`Ctrl+Alt+T` 或在应用列表里找 Terminal），运行：
+**Текущее рабочее окружение останется в системе.** Пакет `cutefish-dm` устанавливается, но не включается автоматически. Можно оставить действующий менеджер входа. Если хотите перейти на менеджер Cutefish, сначала отключите текущий, а затем включите новый:
 
 ```bash
-# 检查 compositor 是否在跑
-pgrep -a cutefish-compositor
+sudo systemctl enable cutefish-dm
+```
 
-# 检查会话服务
+### 6. Войдите в систему
+
+1. При первом входе выберите часовой пояс, раскладку клавиатуры и язык.
+2. Если установлен `xdg-user-dirs`, названия пользовательских папок будут на выбранном языке.
+3. Если доступен магазин приложений Cutefish, через него можно установить дополнительные программы.
+
+### Проверка установки
+
+Откройте терминал из списка приложений или сочетанием `Ctrl+Alt+T`. Проверьте композитор, службу сеанса и файловый менеджер:
+
+```bash
+pgrep -af '^([^ ]*/)?cutefish-compositor( |$)'
 systemctl --user status cutefish-session
-
-# 检查文件管理器
-pgrep -a cutefish-filemanager
+pgrep -af '^([^ ]*/)?cutefish-filemanager( |$)'
 ```
 
-如果三个命令都有输出，安装成功。
+Первая и последняя команды показывают запущенные процессы. В выводе второй проверьте, что служба сеанса активна.
 
-### 常用操作
+### Частые операции
 
-**单独装某个应用**（不装整套）：
+Установка отдельных приложений без всего рабочего окружения:
 
 ```bash
-sudo pacman -S cutefish-filemanager    # 只装文件管理器
-sudo pacman -S cutefish-terminal       # 只装终端
-sudo pacman -S cutefish-calculator     # 只装计算器
-sudo pacman -S cutefish-settings       # 只装设置
+sudo pacman -S cutefish-filemanager    # Файловый менеджер
+sudo pacman -S cutefish-terminal       # Терминал
+sudo pacman -S cutefish-calculator     # Калькулятор
+sudo pacman -S cutefish-settings       # Настройки
 ```
 
-**查看已安装的 Cutefish 包**：
+Список установленных пакетов Cutefish:
 
 ```bash
 pacman -Q | grep cutefish
 ```
 
-**升级 Cutefish**：
+Обновление Cutefish вместе с остальной системой:
 
 ```bash
 sudo pacman -Syu
 ```
 
-仓库里的包有新版时，pacman 会自动拉取。
+### Удаление
 
-### 卸载
-
-**卸载整套桌面**：
+Удалить метапакет и зависимости, которые больше не нужны другим пакетам:
 
 ```bash
 sudo pacman -Rns cutefish-desktop
 ```
 
-`-Rns` 会移除包和不再被其他包依赖的依赖项。如果你只想删 Cutefish 但保留
-依赖（比如你还在用其他 Wayland 桌面），用 `-R`：
+Чтобы удалить только метапакет и сохранить зависимости, используйте `-R`:
 
 ```bash
 sudo pacman -R cutefish-desktop
 ```
 
-**彻底清理**（包括依赖）：
+Можно явно указать и основные компоненты. Перед подтверждением проверьте список удаляемых пакетов:
 
 ```bash
 sudo pacman -Rns cutefish-desktop cutefish-compositor cutefish-core \
   cutefish-toolkit cutefish-framework cutefish-qt-plugins
 ```
 
-然后从 `/etc/pacman.conf` 删掉 `[cutefish]` 段。
+Затем удалите секцию `[cutefish]` из `/etc/pacman.conf`.
 
-### 从源码构建（开发者）
+### Сборка из исходников
 
-见上面的「构建」一节。本地构建在 Arch 容器中运行 `ci/build-packages.sh`，产物输出到
-`/out`；发布用的 `ci/sign.sh` 会为包和仓库数据库生成签名，并组装 Pages 站点目录。
+Команда запуска контейнера Arch, расположение готовых пакетов и порядок подписания описаны в разделе [«Сборка пакетов»](#сборка-пакетов).
 
-### 故障排查
+## Решение проблем
 
-**安装时报 `target not found`**
+### `target not found`
 
-仓库没加对。检查 `/etc/pacman.conf` 里的 `[cutefish]` 段，
-`Server` 行的 URL 是不是 `https://repo-medusa.github.io/cutefish/x86_64`，
-并确认已按上面的步骤导入公钥。然后 `sudo pacman -Syy` 刷新。
+Проверьте, что в секции `[cutefish]` файла `/etc/pacman.conf` указан адрес `https://repo-medusa.github.io/cutefish/x86_64`. Убедитесь, что открытый ключ импортирован, и выполните `sudo pacman -Syy`.
 
-**安装时报 `dependency cycle` 或 `cannot resolve dependency`**
+### `dependency cycle` или `cannot resolve dependency`
 
-上游依赖没装全。跑：
+Обновите систему, затем повторите `sudo pacman -S cutefish-desktop`:
 
 ```bash
 sudo pacman -Syu
 ```
 
-再重试 `sudo pacman -S cutefish-desktop`。
+### Cutefish нет в меню сеансов
 
-**登录界面看不到 Cutefish**
-
-会话文件没装或没注册。检查：
+Проверьте, установлены ли файлы сеансов:
 
 ```bash
 ls /usr/share/xsessions/ | grep cutefish
 ls /usr/share/wayland-sessions/ | grep cutefish
 ```
 
-如果有文件但登录界面不显示，可能是你的显示管理器不支持 Wayland 会话
-选择器。试试在命令行启动：
+Если файл сеанса Wayland есть, убедитесь, что менеджер входа поддерживает такие сеансы. Можно также перейти на `cutefish-dm`, как описано в шаге 5.
+
+### После выбора Cutefish виден чёрный экран с мигающим курсором
+
+Сначала посмотрите журнал сеанса. Если используется SDDM, откройте его `wayland-session.log`:
 
 ```bash
-startx /usr/bin/cutefish-compositor
+cat ~/.local/share/plasmalogin/wayland-session.log
 ```
 
-或者切到 `cutefish-dm`：`sudo systemctl enable cutefish-dm`。
+Проверьте, нет ли в конце журнала таких строк:
 
-**选了 Cutefish 后黑屏，只有左上角光标在闪**
-
-先看会话日志，原因基本都在里面：
-
-```bash
-cat ~/.local/share/plasmalogin/wayland-session.log   # 或 sddm 的 wayland-session.log
-```
-
-如果末尾是这两行：
-
-```
+```text
 cutefish.drm: critical: No DRM devices found
 cutefish.session: critical: Compositor did not confirm startup
 ```
 
-就是 compositor 没枚举到显卡设备。**Hyper-V 上必然如此**：`hyperv_drm` 是 VMBus
-设备，不在 PCI 总线上，`drmGetDevices2()` 对它返回 0 个设备（libdrm 未启用 udev
-时走 sysfs 扫描，描述不了这种设备）。
+Они означают, что композитор не нашёл графическое устройство. В Hyper-V драйвер `hyperv_drm` работает через VMBus, а не PCI. Если libdrm сканирует sysfs без udev, `drmGetDevices2()` может вернуть пустой список.
 
-`cutefish-compositor` 从 `-3` 起带了这个兜底——枚举为空时回落到扫描
-`/dev/dri/card*`。升级即可：
+Начиная с версии `cutefish-compositor` `1.0.r78bcbb9-3`, при пустом списке композитор дополнительно ищет устройства в `/dev/dri/card*`. Обновите систему и проверьте версию пакета:
 
 ```bash
 sudo pacman -Syu
-pacman -Q cutefish-compositor     # 期望 1.0.r78bcbb9-3 或更高
+pacman -Q cutefish-compositor
 ```
 
-老版本可以先手动指定设备验证：
+В старых версиях можно указать устройство вручную:
 
 ```bash
 cutefish-compositor --drm-device /dev/dri/card1
 ```
 
-日志里出现 `DRM device: /dev/dri/card1` 和 `KMS-commits` 就说明设备没问题了。
+Проверьте, появились ли в журнале строки `DRM device: /dev/dri/card1` и `KMS-commits`.
 
-另外，会话启动失败后登录器主进程可能还活着、但 greeter 已经退出，屏幕就停在裸
-VT 上（这也表现为"黑屏 + 光标"）。重启登录器即可回到登录界面：
-
-```bash
-sudo systemctl restart plasmalogin    # 或 sddm / gdm
-```
-
-**换成 `cutefish-dm` 后黑屏**
-
-`cutefish-dm` 的登录界面不是跑在 logind 会话里的，它拿不到 seat，只能通过
-`seatd` 打开显卡。而 `seatd` 的 socket 是 `0770 root:seat`，所以 greeter 账号
-必须在 `seat` 组里：
+После неудачного запуска сеанса менеджер входа иногда продолжает работать, хотя его графический интерфейс уже закрылся. На экране остаётся пустая виртуальная консоль. Чтобы вернуться к экрану входа, перезапустите свой менеджер:
 
 ```bash
-getent group seat        # 期望末尾有 cutefish-greeter
+sudo systemctl restart plasmalogin    # Или sddm / gdm
 ```
 
-没有的话说明装的是老版本（`cutefish-dm` 从 `-3` 起才把这一条写进
-`cutefish-greeter.conf`），升级后重新应用：
+### Чёрный экран после перехода на `cutefish-dm`
+
+Экран входа работает вне сеанса logind и получает доступ к видеокарте через `seatd`. Для сокета заданы права `0770 root:seat`, поэтому учётная запись экрана входа должна состоять в группе `seat`:
+
+```bash
+getent group seat    # В списке должен быть cutefish-greeter
+```
+
+Если учётной записи нет в группе, обновите систему и повторно примените конфигурацию sysusers. В `cutefish-greeter.conf` пакет `cutefish-dm` задаёт членство в группе начиная с ревизии `-3`.
 
 ```bash
 sudo pacman -Syu
@@ -312,145 +272,107 @@ sudo systemd-sysusers
 getent group seat
 ```
 
-另外确认 `seatd` 在跑——它是 `cutefish-dm` 的硬依赖：
+Убедитесь, что обязательная служба `seatd` запущена, и посмотрите журнал менеджера входа:
 
 ```bash
 systemctl is-active seatd
+journalctl -u cutefish-dm -n 50 -b
 ```
 
-日志看 `journalctl -u cutefish-dm -n 50 -b`。
+### Рабочий стол загружается, но приложения не открываются
 
-**桌面能进但应用打不开**
-
-通常是 `cutefish-framework` 的 DBus 服务没起来。运行：
+Возможно, не запустилась служба D-Bus `cutefish-framework`. Перезапустите её и проверьте журнал:
 
 ```bash
 systemctl --user restart cutefish-framework
-```
-
-如果没有这个服务，检查日志：
-
-```bash
 journalctl --user -u cutefish-framework -n 50
 ```
 
-**Skia 或 PDFium 编译失败（本地构建时）**
+### Не удаётся собрать Skia или PDFium локально
 
-这两个是从源码编的，编译时间长且容易 OOM。确保容器至少有 4 GB 内存。
-GitHub Actions 的 runner 有 7 GB 内存，应该够。
+Обе библиотеки собираются из исходников, и для этого может не хватить памяти. Выделите контейнеру хотя бы 4 ГБ оперативной памяти. Для сборки на GitHub Actions обычно хватает 7 ГБ.
 
-**升级后桌面崩了**
+### Рабочий стол перестал работать после обновления
 
-先别急着重装。试：
+Прежде чем переустанавливать систему, выполните полное обновление:
 
 ```bash
-sudo pacman -D --asdeps cutefish-desktop   # 标记为依赖，防止误删
-sudo pacman -Syu                            # 确保全量升级到一致状态
+sudo pacman -Syu
 ```
 
-如果 compositor 崩了，在 TTY（`Ctrl+Alt+F3`）里：
+Если композитор аварийно завершился, перейдите в консоль сочетанием `Ctrl+Alt+F3` и выполните:
 
 ```bash
 systemctl --user restart cutefish-compositor
 ```
 
-回到桌面（`Ctrl+Alt+F2` 或 `Ctrl+Alt+F1`）。
+Вернитесь на рабочий стол с помощью `Ctrl+Alt+F2` или `Ctrl+Alt+F1`.
 
-**安装结尾报 `Could not activate remote peer 'org.freedesktop.PackageKit'`**
+### Ошибка `Could not activate remote peer 'org.freedesktop.PackageKit'` в конце установки
 
-完整报错长这样：
-
-```
+```text
 ( 9/14) Refreshing PackageKit...
 Error: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Could not activate
 remote peer 'org.freedesktop.PackageKit': startup job failed
 error: command failed to execute correctly
 ```
 
-**这不是安装失败，可以忽略。** 报错来自 `packagekit` 包自带的 pacman hook
-（`/usr/share/libalpm/hooks/90-packagekit-refresh.hook`），它在每次事务结束后
-调用 PackageKit 刷新缓存。`cutefish-core` 依赖 `packagekit`，所以装 Cutefish
-一定会带上它。
+**Сама по себе эта ошибка не означает, что установка сорвалась.** `cutefish-core` зависит от `packagekit`, который устанавливает хук `/usr/share/libalpm/hooks/90-packagekit-refresh.hook`. Хук обновляет кеш PackageKit **после** записи пакетов на диск.
 
-在新装的系统、`arch-chroot` 或还没有图形会话的环境里，`packagekitd` 尚未启动、
-D-Bus 也激活不了它，hook 就失败了。post-transaction hook 是在包已经写盘**之后**
-才运行的，所以包是装好的。确认一下：
+На новой системе, внутри `arch-chroot` или до запуска графического сеанса D-Bus не всегда может запустить `packagekitd`. Проверьте установленные пакеты:
 
 ```bash
 pacman -Q cutefish-desktop
 pacman -Q | grep -c cutefish
 ```
 
-包都在就直接重启，进 Cutefish 即可。
-
-想消掉这个报错，二选一：
+Если пакеты на месте, перезагрузитесь и выберите Cutefish. Чтобы избежать предупреждения, в работающей системе можно запустить PackageKit перед установкой:
 
 ```bash
-# 装包前先启动 packagekit（正常系统重启后会由 D-Bus 自动激活）
-sudo systemctl enable --now packagekit
+sudo systemctl start packagekit
 ```
 
+Другой вариант — временно отключить хук. При обновлении `packagekit` он восстановится:
+
 ```bash
-# 或者临时禁用这个 hook（升级 packagekit 会恢复）
 sudo mv /usr/share/libalpm/hooks/90-packagekit-refresh.hook{,.disabled}
 ```
 
-### 签名状态
+## Подписи пакетов и баз
 
-GPG 主密钥指纹为 `DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`。CI 发布时用
-`ci/sign.sh` 为每个 `.pkg.tar.zst` 以及仓库数据库 `cutefish.db`、`cutefish.files`
-生成 `.sig`，并用公钥验证所有签名后才发布 Pages。
+Отпечаток основного ключа GPG: `DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`. Перед публикацией `ci/sign.sh` создаёт подписи `.sig` для каждого файла `.pkg.tar.zst`, а также для `cutefish.db` и `cutefish.files`. Затем скрипт проверяет все подписи открытым ключом.
 
-公钥同时发布在仓库 Pages 根目录（`https://repo-medusa.github.io/cutefish/cutefish-key.asc`）
-和源码树（`ci/cutefish-key.asc`），**不在任何 keyserver 上**，所以要本地导入：
+Ключ доступен на [GitHub Pages](https://repo-medusa.github.io/cutefish/cutefish-key.asc) и в файле [`ci/cutefish-key.asc`](ci/cutefish-key.asc). На серверах ключей его нет. Порядок проверки и импорта описан в [шаге 2](#2-импортируйте-открытый-ключ-gpg).
 
-```bash
-curl -fsSLO https://repo-medusa.github.io/cutefish/cutefish-key.asc
-gpg --show-keys --with-fingerprint cutefish-key.asc
-sudo pacman-key --add cutefish-key.asc
-sudo pacman-key --lsign-key DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF
-```
+## Особенности сборки
 
-## 几个刻意的选择
+**Почему не используется `-march=native`?** В некоторых дистрибутивах `makepkg.conf` настроен на процессоры v3 или v4. На старых компьютерах установка пакета с архитектурой `x86_64_v3` может завершиться ошибкой `package architecture is not valid`. Мы используем базовый набор инструкций `-march=x86-64`, чтобы одни и те же пакеты подходили для всех систем x86_64.
 
-**为什么不用 `-march=native`。** 部分衍生版的 `makepkg.conf` 默认优化到 v3/v4，这样打出来的包
-`arch` 是 `x86_64_v3`，老机器直接 `package architecture is not valid`。桌面环境对指令集不敏感，
-所以这里一律 baseline（`archlinux:latest` 容器的默认 `-march=x86-64`），一份包所有 x86_64 都能装。
+**Почему `plymouth` необязателен?** Для установки файлов темы сам Plymouth не нужен. В `cutefish-plymouth-theme` он указан в `optdepends`, а метапакет его не требует. Подключать AUR ради темы загрузочного экрана не придётся.
 
-**为什么 `plymouth` 不是硬依赖。** plymouth 在 Arch 是 AUR 包。主题文件本身不需要它，
-所以 `cutefish-plymouth-theme` 只把它列成 optdepends，元包里也不强拉——否则装个桌面还要先开 AUR。
+**Зачем в `cutefish-dm` свои файлы PAM?** В апстриме настройки локали читаются из `/etc/default/locale`, а в Arch — из `/etc/locale.conf`. Учётную запись экрана входа создаёт `sysusers.d`, а не скрипт с `useradd`. Записи `backup=` защищают изменённые пользователем конфигурации от перезаписи при обновлении.
 
-**为什么 `cutefish-dm` 自带 PAM 文件。** 上游的 PAM 读 `/etc/default/locale`，Arch 用
-`/etc/locale.conf`；greeter 用户靠 `sysusers.d` 建，而不是 `useradd` 写在脚本里。
-这些文件标了 `backup=`，升级不会静默覆盖用户改过的版本。
+**Почему у `cutefish-desktop` указано `arch=any`?** Метапакет содержит только зависимости и файл политик Firefox. В нём нет двоичных файлов, привязанных к архитектуре процессора.
 
-**为什么 `cutefish-desktop` 是 `arch=any`。** 它只有依赖和一个 Firefox 策略文件，没有架构相关的产物。
+**Зачем в `build()` передаётся `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`?** CMake 4 больше не поддерживает значения `cmake_minimum_required()` ниже 3.5. В `lzfse 1.0` выпуска 2017 года по-прежнему указана версия 3.0. Повышение нижней границы позволяет настроить старые проекты и не влияет на те, которым уже требуется версия 3.22.
 
-**为什么所有 `build()` 都带 `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`。** CMake 4 移除了对
-`cmake_minimum_required()` 低于 3.5 的兼容，而 `lzfse 1.0`（2017）还在声明 3.0。抬高策略下限
-对本来就要求 3.22 的项目毫无影响，却让老式数据包也能配置。
+## Состояние проекта
 
-## 待办
+- [x] В контейнере CI впервые собраны `lzfse`, `cutefish-icon-theme`, `cutefish-wallpapers` и `cutefish-plymouth-theme` (04.12.2026).
+- [x] В `ci/packages.sh` перечислены 26 пакетов. Скрипт `ci/sign.sh` подписывает и проверяет пакеты и базы.
+- [x] При инкрементальной сборке подписи `.sig` опубликованных пакетов проверяются перед повторным использованием.
+- [x] Настроена публикация на [GitHub Pages](https://repo-medusa.github.io/cutefish/).
+- [x] Открытый ключ GPG опубликован в корне сайта как `cutefish-key.asc`.
+- [x] Базы `cutefish.db` и `cutefish.files` подписываются. Для репозитория задано `SigLevel = Required`.
+- [x] Добавлена поддержка Hyper-V и VMBus: если `drmGetDevices2()` не находит устройств, композитор проверяет `/dev/dri/card*`.
+- [x] Подготовлен пакет `cutefish-computer-use` с MCP-сервером на Rust.
+- [x] Подготовлен пакет системного установщика `cutefish-installer`.
+- [ ] Подготовить пакет `cutefish-webkit`. Полная сборка WebKit требует около 13 процессорных часов, что не подходит для текущей конфигурации CI.
+- [x] Создан `repo-medusa/cutefish` с репозиторием `[cutefish]` и каталогом x86_64 на Pages.
+- [x] Скрипт `ci/bump-pins.sh` ежедневно отслеживает новые коммиты `cutefish-compositor` и `cutefish-settings`.
+- [ ] Повторить сквозную проверку `cutefish-arch-repo` в виртуальной машине после перехода на `repo-medusa/cutefish` и обязательную проверку подписей.
+- [ ] Опубликовать `aur/cutefish-arch-repo` в AUR. Потребуется учётная запись AUR для `git push`. Инструкция — в [`aur/README.md`](aur/README.md).
 
-- [x] 流水线跑通：`lzfse`、`cutefish-icon-theme`、`cutefish-wallpapers`、`cutefish-plymouth-theme` 四个包在 CI 容器里构建成功（2026-12-04）
-- [x] 构建流程：`ci/packages.sh` 列出 26 个包，`ci/sign.sh` 在发布前签名并验证包和数据库
-- [x] 增量复用：每日任务先用 Pages 上已有包及其 `.sig` 校验，只重建上游有变化的包
-- [x] 发布到 GitHub Pages：`https://repo-medusa.github.io/cutefish/`
-- [x] GPG 签名：公钥发布在站点根目录 `cutefish-key.asc`（指纹 `DD1EA343BAFB854EF34E0C581E2775ADCC91BDEF`）
-- [x] 数据库签名：`ci/sign.sh` 为 `cutefish.db` / `cutefish.files` 生成 `.sig`，仓库使用 `SigLevel = Required`
-- [x] Hyper-V / VMBus 兼容：`hyperv_drm` 不在 PCI 总线上，`drmGetDevices2()` 返回 0 个设备，
-      `cutefish-compositor` 从 `-3` 起在枚举为空时回落扫描 `/dev/dri/card*`
-- [x] `cutefish-computer-use`（Rust MCP server）已打包
-- [x] `cutefish-installer`（系统安装器）已打包
-- [ ] `cutefish-webkit` 尚未打包：完整 WebKit 移植需 13 CPU 小时构建，不适合 CI，待后续处理
-- [x] `repo-medusa/cutefish` 仓库已建立，使用 `[cutefish]` 仓库名和 x86_64 Pages 路径
-- [x] 上游自动跟踪：每日任务运行 `ci/bump-pins.sh`，检查 `cutefish-compositor` 与
-      `cutefish-settings` 的上游 commit pin，只有变化时才更新并重建
-- [ ] AUR 引导包 `cutefish-arch-repo`：已更新为 `repo-medusa/cutefish` 与强制 `Required` 验签，
-      需要在 VM 中重新做端到端验证
-- [ ] AUR 正式发布：`aur/cutefish-arch-repo` 已就绪，需要 AUR 账号 `git push`，
-      步骤见 [`aur/README.md`](aur/README.md)
+## Лицензия
 
-## 许可
-
-各包跟随上游。打包脚本本身 MIT。
+Для каждого пакета действует лицензия исходного проекта. Скрипты сборки распространяются по лицензии MIT.
