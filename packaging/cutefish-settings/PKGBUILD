@@ -1,13 +1,13 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-settings
-pkgver=1.0.4.r15533568
+pkgver=1.0.5.r1b2f8abb
 pkgrel=1
 pkgdesc="Cutefish control centre"
 arch=('x86_64')
 url="https://github.com/os-medusa/settings"
 license=('BSD-3-Clause')
 depends=(
-  'cutefish-core>=1.0.1.r826d2bf6'
+  'cutefish-core>=1.0.2.r215bb9d1'
   'cutefish-toolkit' 'cutefish-framework' 'cutefish-wallpapers' 'power-profiles-daemon'
     'expat'
   'fontconfig'
@@ -19,7 +19,7 @@ makedepends=(
   'git' 'icu' 'libpipewire' 'libxcrypt' 'libxcursor' 'libxkbcommon' 'ninja' 'pkgconf'
   'systemd-libs'
 )
-source=("git+https://github.com/os-medusa/settings.git#commit=15533568fa7c2e33de493a5ea3c507e348a2ed34")
+source=("git+https://github.com/os-medusa/settings.git#commit=1b2f8abb2f6ce57d73524a0f913754a44472f537")
 sha256sums=('SKIP')
 
 build() {
