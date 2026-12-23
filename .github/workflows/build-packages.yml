@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: Force rebuild
+        type: boolean
+        default: false
   schedule:
     - cron: '23 3 * * *'
 
@@ -53,7 +58,7 @@ jobs:
       - run: |
           mkdir incoming
           docker run --rm -v "$PWD/packaging:/src/packaging:ro" -v "$PWD/ci:/src/ci:ro" \
-            -v "$PWD/incoming:/out" -e INCREMENTAL=${{ github.event_name == 'schedule' }} \
+            -v "$PWD/incoming:/out" -e INCREMENTAL=${{ !inputs.force_rebuild }} \
             archlinux:base bash /src/ci/build-packages.sh
           test -z "$(find incoming -mindepth 1 ! -type f -print -quit)"
       - uses: actions/upload-artifact@v7
