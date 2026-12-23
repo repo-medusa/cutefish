@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Keep the two os-medusa fork pins in sync with their `main` branches.
 #
-# Only packaging/cutefish-compositor/PKGBUILD (os-medusa/cutefish-compositor)
-# and packaging/cutefish-settings/PKGBUILD (os-medusa/settings) are updated.
+# Only packages listed below track Medusa forks.
 # Every other package stays on its official upstream pin.
 #
 # Both the full commit pin and pkgver change together: the build workflow
@@ -51,6 +50,7 @@ except Exception:
 # Only these forks are ever touched.
 TARGETS=(
   "cutefish-compositor|os-medusa/cutefish-compositor"
+  "cutefish-filemanager|os-medusa/filemanager"
   "cutefish-settings|os-medusa/settings"
 )
 
