@@ -50,6 +50,7 @@ except Exception:
 # Only these forks are ever touched.
 TARGETS=(
   "cutefish-compositor|os-medusa/cutefish-compositor"
+  "cutefish-core|os-medusa/cutefish-core"
   "cutefish-filemanager|os-medusa/filemanager"
   "cutefish-settings|os-medusa/settings"
 )
