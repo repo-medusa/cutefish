@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-settings
-pkgver=1.0.10.ra0f36aca
+pkgver=1.0.11.r0ea6bbc4
 pkgrel=1
 pkgdesc="Cutefish control centre"
 arch=('x86_64')
@@ -13,13 +13,15 @@ depends=(
   'fontconfig'
   'icu'
   'libxkbcommon'
+  'wayland>=1.23'
 )
 makedepends=(
   'cmake' 'cutefish-framework' 'cutefish-toolkit' 'cutefish-wallpapers' 'expat' 'fontconfig'
   'git' 'icu' 'libpipewire' 'libxcrypt' 'libxcursor' 'libxkbcommon' 'ninja' 'pkgconf'
   'systemd-libs'
+  'wayland-protocols>=1.41'
 )
-source=("git+https://github.com/os-medusa/settings.git#commit=a0f36aca43fb05a31d56b5e9f1b5add9f72ef54d")
+source=("git+https://github.com/os-medusa/settings.git#commit=0ea6bbc40ae6a1145e3227be59bcf9ba8e5f667d")
 sha256sums=('SKIP')
 
 build() {
@@ -27,6 +29,8 @@ build() {
 
   cmake -S . -B build -G Ninja \
     -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib/cutefish \
+    -DSETTINGS_ENABLE_HDR_PREVIEW=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_TESTING=OFF
@@ -36,4 +40,6 @@ build() {
 package() {
   cd "settings"
   DESTDIR="$pkgdir" cmake --install build
+  # The release must include the native HDR viewer; do not silently skip it.
+  test -x "$pkgdir/usr/lib/cutefish/cutefish-hdr-preview"
 }
