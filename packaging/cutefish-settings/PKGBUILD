@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-settings
-pkgver=1.0.8.r2c4a1016
+pkgver=1.0.9.r72d12afb
 pkgrel=1
 pkgdesc="Cutefish control centre"
 arch=('x86_64')
@@ -19,7 +19,7 @@ makedepends=(
   'git' 'icu' 'libpipewire' 'libxcrypt' 'libxcursor' 'libxkbcommon' 'ninja' 'pkgconf'
   'systemd-libs'
 )
-source=("git+https://github.com/os-medusa/settings.git#commit=2c4a1016f53259dc04d489849714c7131a222b97")
+source=("git+https://github.com/os-medusa/settings.git#commit=72d12afb1e1d419a004fe718b785773354279794")
 sha256sums=('SKIP')
 
 build() {
