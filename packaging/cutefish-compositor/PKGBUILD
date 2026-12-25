@@ -1,7 +1,7 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-compositor
 pkgver=1.0.10.rf63fba5c
-pkgrel=1
+pkgrel=2
 pkgdesc="Cutefish Wayland compositor and shell"
 arch=('x86_64')
 url="https://github.com/os-medusa/cutefish-compositor"

@@ -13,7 +13,7 @@ The 26 packages below are listed in dependency order. Most correspond to one of 
 | Package | Source | Purpose |
 |---|---|---|
 | `lzfse` | lzfse/lzfse | Library required by the file manager but missing from the official Arch repositories |
-| `cutefish-toolkit` | cutefishos/cutefish-toolkit | QML controls. Builds **Skia from source**, the longest build in the set |
+| `cutefish-toolkit` | os-medusa/cutefish-toolkit | Native Wayland/Skia UI toolkit, including inline HDR comparison. Builds **Skia from source**, the longest build in the set |
 | `cutefish-framework` | os-medusa/cutefish-framework | System services framework. Builds **PDFium from source** |
 | `cutefish-ghostty-vt` | ghostty 1.0.1 release | Static dependency of the terminal. Requires Zig 0.17.1 |
 | `cutefish-icon-theme` / `-wallpapers` / `-plymouth-theme` | icons / wallpapers / plymouth-theme | Data files only |
@@ -44,9 +44,9 @@ The container writes packages to `/out`, mounted as `incoming/` on the host. For
 
 The `build-packages.yml` workflow uses **incremental builds by default** on pushes to `main`, scheduled runs and manual runs. With `INCREMENTAL=true`, it reuses a published package if the expected filename matches and the signature verifies. Select **Force rebuild** when starting a manual run to rebuild every package.
 
-The daily job checks the pinned commits for Framework, Compositor, Core, File Manager and Settings. It commits any changes and skips the build if the pins are unchanged and the published revision already matches `main`.
+The daily job checks the pinned commits for Toolkit, Framework, Compositor, Core, File Manager and Settings. It commits any changes and skips the build if the pins are unchanged and the published revision already matches `main`.
 
-Framework and its display ABI rebuild cohort are published together: every member must be built or reused at the exact recipe version. A pre-signing gate checks for SONAME 2, rejects stale ELF dependencies across the repository, and checks that the compositor links Little CMS. If this gate fails, the previous published repository stays in place. When the Framework source pin changes, the updater also increments the release of every cohort member whose own source version did not change.
+Toolkit, Framework and their dependent packages are published together: every member must be built or reused at the exact recipe version. The pre-publication gate checks the display-client SONAME 2, rejects stale ELF dependencies, requires Little CMS in the compositor, the native inline HDR engine and header in Toolkit, its consumer in Settings, and the fullscreen HDR viewer. The public API alone in a stub build is not enough. If this gate fails, the previous published repository stays in place. Changing a Toolkit or Framework source pin increments pkgrel for its direct/transitive runtime and build dependency cohort. When both change, the union is bumped once; members with a source bump already get a new pkgver.
 
 ## Installation options
 

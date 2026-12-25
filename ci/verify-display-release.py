@@ -1,4 +1,4 @@
-"""Check the display ABI hand-off. Do not install or execute any inspected binary."""
+"""Check display ABI and native inline HDR hand-off; never execute inspected binaries."""
 import argparse
 import csv
 import os
@@ -8,12 +8,23 @@ import subprocess
 
 # Source pins or pkgrel were rolled together: none may fall back to an old
 # release or disappear. Unrelated packages retain their normal fallback policy.
-COHORT = {"cutefish-" + p for p in (
+FRAMEWORK_COHORT = {"cutefish-" + p for p in (
     "framework", "core", "compositor", "filemanager", "settings", "preview",
     "dm", "computer-use", "installer", "desktop",
 )}
+# Exact reverse closure over both runtime and build recipe dependencies.
+# The Toolkit change is ABI-additive, but rebuild its consumers anyway:
+# unchanged SONAME alone does not guarantee private C++/inline compatibility.
+TOOLKIT_COHORT = FRAMEWORK_COHORT | {"cutefish-" + p for p in (
+    "toolkit", "calculator", "calendar", "clock", "disk-utility", "system-monitor",
+    "terminal", "text-editor", "video-player",
+)} | {"xdg-desktop-portal-cutefish"}
+COHORT = FRAMEWORK_COHORT | TOOLKIT_COHORT
 DISPLAY = "libcutefish-display-client.so"
 V2 = DISPLAY + ".2"
+TOOLKIT = "libcutefish-toolkit.so.1"
+INLINE_API = "cutefish::ui::ColorComparison::hide()"
+INLINE_ENGINE = "cutefish::ui::wayland::ColorPair::parentCommitting()"
 
 
 def check_status(stream):
@@ -26,7 +37,7 @@ def check_status(stream):
     bad = {name: rows.get(name, "missing") for name in sorted(COHORT)
            if rows.get(name) not in {"built", "cached"}}
     if bad:
-        raise ValueError(f"display ABI release incomplete (refusing to publish): {bad}")
+        raise ValueError(f"Toolkit/display ABI release incomplete (refusing to publish): {bad}")
     return rows
 
 
@@ -60,6 +71,35 @@ def verify_tags(catalog):
         raise ValueError("missing expected display ABI/ICC ELF evidence for " + ", ".join(sorted(required - found)))
 
 
+def dynamic_symbols(path, defined):
+    # nm reads the dynamic symbol table, including stripped packages. Do
+    # not invoke ldd or load the libraries/executable as a runtime probe.
+    return subprocess.check_output(
+        ["nm", "-D", "--defined-only" if defined else "--undefined-only", "--demangle", path],
+        encoding="utf8", errors="replace", env={**os.environ, "LC_ALL": "C"})
+
+
+def verify_inline_hdr(prefix=Path("/usr")):
+    header = prefix / "include/cutefish-toolkit/ui/color_comparison.h"
+    toolkit = prefix / "lib" / TOOLKIT
+    settings = prefix / "bin/cutefish-settings"
+    viewer = prefix / "lib/cutefish/cutefish-hdr-preview"
+    for path in (header, toolkit, settings, viewer):
+        if not path.is_file():
+            raise ValueError(f"missing native inline/fullscreen HDR artifact: {path}")
+    if not os.access(viewer, os.X_OK):
+        raise ValueError("native fullscreen HDR viewer is not executable")
+    if ("SONAME", TOOLKIT) not in dynamic_tags(toolkit.resolve()):
+        raise ValueError("unexpected Toolkit SONAME")
+    if ("NEEDED", TOOLKIT) not in dynamic_tags(settings):
+        raise ValueError("Settings does not link the expected Toolkit")
+    provider = dynamic_symbols(toolkit, defined=True)
+    if INLINE_API not in provider or INLINE_ENGINE not in provider:
+        raise ValueError("Toolkit lacks linked native ColorComparison engine (stub build?)")
+    if INLINE_API not in dynamic_symbols(settings, defined=False):
+        raise ValueError("Settings lacks the native inline ColorComparison consumer (fallback build?)")
+
+
 def installed_tags(rows):
     for package, state in rows.items():
         if state == "failed":
@@ -78,4 +118,6 @@ if __name__ == "__main__":
         rows = check_status(f)
     if args.installed:
         verify_tags(installed_tags(rows))
-    print("Display release cohort: OK" + ("; installed ELF ABI and ICC linkage: OK" if args.installed else ""))
+        verify_inline_hdr()
+    print("Toolkit/display release cohort: OK" +
+          ("; installed ELF ABI, ICC and native inline HDR linkage: OK" if args.installed else ""))

@@ -24,11 +24,14 @@ class TestRelease(unittest.TestCase):
 
     def test_refuse_old_failed_missing_or_duplicate(self):
         for text in (statuses({"cutefish-core": "fallback"}), statuses({"cutefish-preview": "failed"}),
+                     statuses({"cutefish-toolkit": "fallback"}),
+                     statuses({"cutefish-video-player": "failed"}),
+                     statuses(omit={"xdg-desktop-portal-cutefish"}),
                      statuses(omit={"cutefish-dm"}), statuses() + statuses()):
             with self.subTest(), self.assertRaises(ValueError):
                 verify.check_status(io.StringIO(text))
 
-    def test_cohort_is_framework_reverse_dependency_closure(self):
+    def test_cohorts_are_exact_reverse_dependency_closures(self):
         repo = Path(__file__).resolve().parents[1]
         graph = {}
         for recipe in (repo / "packaging").glob("*/PKGBUILD"):
@@ -36,13 +39,60 @@ class TestRelease(unittest.TestCase):
                 ["bash", "-c", 'source "$1"; printf "%s\\n" "${depends[@]}" "${makedepends[@]}"', "_", recipe],
                 text=True).splitlines()
             graph[recipe.parent.name] = {d.split(">")[0].split("<")[0].split("=")[0] for d in lines}
-        closure = {"cutefish-framework"}
-        while True:
-            next_set = closure | {name for name, deps in graph.items() if deps & closure}
-            if next_set == closure:
-                break
-            closure = next_set
-        self.assertEqual(closure, verify.COHORT)
+        for source, expected in (("cutefish-framework", verify.FRAMEWORK_COHORT),
+                                 ("cutefish-toolkit", verify.TOOLKIT_COHORT)):
+            closure = {source}
+            while True:
+                next_set = closure | {name for name, deps in graph.items() if deps & closure}
+                if next_set == closure:
+                    break
+                closure = next_set
+            self.assertEqual(closure, expected)
+        self.assertEqual(verify.COHORT, verify.FRAMEWORK_COHORT | verify.TOOLKIT_COHORT)
+
+    def test_native_inline_hdr_distinguishes_provider_stub_and_consumer_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp) / "usr"
+            lib = prefix / "lib" / verify.TOOLKIT
+            header = prefix / "include/cutefish-toolkit/ui/color_comparison.h"
+            settings = prefix / "bin/cutefish-settings"
+            viewer = prefix / "lib/cutefish/cutefish-hdr-preview"
+            for path in (lib, header, settings, viewer):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            header.write_text("// synthetic public header for ELF fixture\n")
+            viewer.write_text("#!/bin/sh\nexit 0\n")
+            viewer.chmod(0o755)
+            provider, consumer = Path(tmp)/"toolkit.cpp", Path(tmp)/"settings.cpp"
+            public = "namespace cutefish::ui { struct ColorComparison { void hide(); }; void ColorComparison::hide(){} void ordinaryUi(){} }"
+            engine = "namespace cutefish::ui::wayland { struct ColorPair { void parentCommitting(); }; void ColorPair::parentCommitting(){} }"
+            consumer.write_text("namespace cutefish::ui { struct ColorComparison { void hide(); }; } int main(){cutefish::ui::ColorComparison c;c.hide();return 0;}")
+
+            def build_toolkit(native):
+                provider.write_text(public + (engine if native else ""))
+                subprocess.run(["c++", "-shared", "-fPIC", provider, "-Wl,-soname," + verify.TOOLKIT,
+                                "-o", lib], check=True)
+
+            build_toolkit(True)
+            subprocess.run(["c++", consumer, lib, "-o", settings], check=True)
+            verify.verify_inline_hdr(prefix)
+
+            # The public ColorComparison API can be available in a stub.
+            build_toolkit(False)
+            with self.assertRaisesRegex(ValueError, "native ColorComparison engine"):
+                verify.verify_inline_hdr(prefix)
+            build_toolkit(True)
+            verify.verify_inline_hdr(prefix)
+
+            # A built Settings with the fullscreen-only fallback is not
+            # evidence that the new inline code was compiled/linked.
+            consumer.write_text("namespace cutefish::ui { void ordinaryUi(); } int main(){cutefish::ui::ordinaryUi();return 0;}")
+            subprocess.run(["c++", consumer, lib, "-o", settings], check=True)
+            with self.assertRaisesRegex(ValueError, "inline ColorComparison consumer"):
+                verify.verify_inline_hdr(prefix)
+
+            header.unlink()
+            with self.assertRaisesRegex(ValueError, "missing native inline"):
+                verify.verify_inline_hdr(prefix)
 
     def test_real_elf_v2_and_old_consumer(self):
         with tempfile.TemporaryDirectory() as tmp:

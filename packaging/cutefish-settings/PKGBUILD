@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-settings
-pkgver=1.0.11.r0ea6bbc4
+pkgver=1.0.12.rec2db23e
 pkgrel=1
 pkgdesc="Cutefish control centre"
 arch=('x86_64')
@@ -8,7 +8,7 @@ url="https://github.com/os-medusa/settings"
 license=('BSD-3-Clause')
 depends=(
   'cutefish-core>=1.0.2.r215bb9d1'
-  'cutefish-toolkit' 'cutefish-framework>=1.0.1.r3adf9020' 'cutefish-wallpapers' 'power-profiles-daemon'
+  'cutefish-toolkit>=1.0.2.r75e3245d' 'cutefish-framework>=1.0.1.r3adf9020' 'cutefish-wallpapers' 'power-profiles-daemon'
     'expat'
   'fontconfig'
   'icu'
@@ -16,12 +16,12 @@ depends=(
   'wayland>=1.23'
 )
 makedepends=(
-  'cmake' 'cutefish-framework' 'cutefish-toolkit' 'cutefish-wallpapers' 'expat' 'fontconfig'
+  'cmake' 'cutefish-framework' 'cutefish-toolkit>=1.0.2.r75e3245d' 'cutefish-wallpapers' 'expat' 'fontconfig'
   'git' 'icu' 'libpipewire' 'libxcrypt' 'libxcursor' 'libxkbcommon' 'ninja' 'pkgconf'
   'systemd-libs'
   'wayland-protocols>=1.41'
 )
-source=("git+https://github.com/os-medusa/settings.git#commit=0ea6bbc40ae6a1145e3227be59bcf9ba8e5f667d")
+source=("git+https://github.com/os-medusa/settings.git#commit=ec2db23e1c5841f14ad02232e7738c14096ced80")
 sha256sums=('SKIP')
 
 build() {
@@ -31,9 +31,11 @@ build() {
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_INSTALL_LIBEXECDIR=lib/cutefish \
     -DSETTINGS_ENABLE_HDR_PREVIEW=ON \
+    -DSETTINGS_REQUIRE_INLINE_HDR_COMPARISON=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_TESTING=OFF
+  grep -Fxq 'SETTINGS_HAVE_TOOLKIT_COLOR_COMPARISON:INTERNAL=1' build/CMakeCache.txt
   cmake --build build
 }
 
@@ -42,4 +44,7 @@ package() {
   DESTDIR="$pkgdir" cmake --install build
   # The release must include the native HDR viewer; do not silently skip it.
   test -x "$pkgdir/usr/lib/cutefish/cutefish-hdr-preview"
+  local symbols
+  symbols=$(nm -D --undefined-only --demangle "$pkgdir/usr/bin/cutefish-settings")
+  grep -Fq 'cutefish::ui::ColorComparison::hide()' <<<"$symbols"
 }

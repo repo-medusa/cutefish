@@ -2,8 +2,8 @@
 # Keep the selected os-medusa fork pins in sync with their `main` branches.
 #
 # Only packages listed below track Medusa forks.
-# Every other package stays on its official upstream source pin. A Framework
-# pin change additionally bumps the package release of its rebuild cohort.
+# Every other package stays on its official upstream source pin. Toolkit
+# and Framework pin changes additionally bump their reverse-dependency cohorts.
 #
 # Both the full commit pin and pkgver change together: the build workflow
 # reuses a cached package when pkgver/pkgrel are unchanged. pkgver gains an
@@ -51,6 +51,7 @@ except Exception:
 
 # Only these forks track main automatically.
 TARGETS=(
+  "cutefish-toolkit|os-medusa/cutefish-toolkit"
   "cutefish-framework|os-medusa/cutefish-framework"
   "cutefish-compositor|os-medusa/cutefish-compositor"
   "cutefish-core|os-medusa/cutefish-core"
@@ -168,11 +169,10 @@ PY
   CHANGED=true
 done
 
-# A changed Framework may alter binary compatibility even without a SONAME
-# change. Ensure every dependent recipe receives a fresh package file name.
-# A consumer with its own new source pkgver already receives a fresh version.
-# Use the same cohort as the publication gate.
-if [[ ${SOURCE_BUMPED[cutefish-framework]:-} == true ]]; then
+# Toolkit and Framework may change C++ compatibility without a SONAME
+# change. Bump the union once, excluding consumers with their own new
+# source pkgver. Use the exact separate reverse closures from the release gate.
+if [[ ${SOURCE_BUMPED[cutefish-toolkit]:-} == true || ${SOURCE_BUMPED[cutefish-framework]:-} == true ]]; then
   python3 - "$ROOT" "$DRY_RUN" "${!SOURCE_BUMPED[@]}" <<'PYTHON'
 import os, re, runpy, stat, sys, tempfile
 from pathlib import Path
@@ -180,7 +180,17 @@ from pathlib import Path
 root = Path(sys.argv[1])
 dry_run = sys.argv[2] == "1"
 source_bumped = set(sys.argv[3:])
-cohort = runpy.run_path(root / "ci/verify-display-release.py")["COHORT"]
+policy = runpy.run_path(root / "ci/verify-display-release.py")
+cohort = set()
+triggers = []
+for pkg, label, key in (
+    ("cutefish-toolkit", "Toolkit", "TOOLKIT_COHORT"),
+    ("cutefish-framework", "Framework", "FRAMEWORK_COHORT"),
+):
+    if pkg in source_bumped:
+        cohort.update(policy[key])
+        triggers.append(label)
+reason = "/".join(triggers)
 planned = []
 
 # Validate the whole remaining cohort before editing any pkgrel.
@@ -196,7 +206,7 @@ for pkg in sorted(cohort - source_bumped):
     planned.append((pkg, path, updated, old, new))
 
 for pkg, path, updated, old, new in planned:
-    print(f"  {pkg}: Framework rebuild pkgrel {old} -> {new}" +
+    print(f"  {pkg}: {reason} rebuild pkgrel {old} -> {new}" +
           (" (dry run)" if dry_run else ""))
     if dry_run:
         continue

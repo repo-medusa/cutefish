@@ -1,7 +1,7 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-filemanager
 pkgver=1.0.3.r77659423
-pkgrel=2
+pkgrel=3
 pkgdesc="Cutefish file manager"
 arch=('x86_64')
 url="https://github.com/os-medusa/filemanager"

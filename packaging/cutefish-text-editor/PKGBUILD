@@ -1,7 +1,7 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-text-editor
 pkgver=1.0.r8761b5b9
-pkgrel=1
+pkgrel=2
 pkgdesc="Cutefish text editor"
 arch=('x86_64')
 url="https://github.com/cutefishos/text-editor"

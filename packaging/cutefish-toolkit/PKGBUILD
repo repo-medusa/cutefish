@@ -1,10 +1,10 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-toolkit
-pkgver=1.0.1.r97f90eae
+pkgver=1.0.2.r75e3245d
 pkgrel=1
 pkgdesc="Cutefish UI toolkit: a Wayland client that draws with Skia on GLES"
 arch=('x86_64')
-url="https://github.com/cutefishos/cutefish-toolkit"
+url="https://github.com/os-medusa/cutefish-toolkit"
 license=('BSD-3-Clause')
 depends=(
   'mesa' 'wayland' 'libglvnd' 'libxkbcommon' 'systemd-libs' 'fontconfig' 'freetype2' 'harfbuzz' 'icu'
@@ -13,9 +13,9 @@ depends=(
 makedepends=(
   'clang' 'cmake' 'expat' 'fontconfig' 'freetype2' 'git' 'harfbuzz' 'icu' 'libglvnd' 'libheif'
   'libjpeg-turbo' 'libjxl' 'libpng' 'libtiff' 'libwebp' 'libxkbcommon' 'ninja' 'pkgconf'
-  'python' 'systemd-libs' 'wayland' 'wayland-protocols' 'zlib'
+  'python' 'systemd-libs' 'wayland' 'wayland-protocols>=1.41' 'zlib'
 )
-source=("git+https://github.com/cutefishos/cutefish-toolkit.git#commit=97f90eae186c9da91e90622a5126d7c9180b27e3")
+source=("git+https://github.com/os-medusa/cutefish-toolkit.git#commit=75e3245d3ebb3785a9f7035fa3c63ce6a3c7b6b9")
 sha256sums=('SKIP')
 
 prepare() {
@@ -34,11 +34,22 @@ build() {
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCUTEFISH_ENABLE_COLOR_COMPARISON=ON \
     -DBUILD_TESTING=OFF
+  # The public ColorComparison API also exists in the stub build; the native
+  # feature must actually be enabled, not just the CMake option requested.
+  grep -Fxq 'CUTEFISH_HAVE_COLOR_COMPARISON:INTERNAL=ON' build/CMakeCache.txt
   cmake --build build
 }
 
 package() {
   cd "cutefish-toolkit"
   DESTDIR="$pkgdir" cmake --install build
+  test -f "$pkgdir/usr/include/cutefish-toolkit/ui/color_comparison.h"
+  local symbols
+  symbols=$(nm -D --defined-only --demangle "$pkgdir/usr/lib/libcutefish-toolkit.so.1")
+  grep -Fq 'cutefish::ui::ColorComparison::hide()' <<<"$symbols"
+  # Native engine sentinel, not a claim of a new public ABI. A public API
+  # stub alone must not be packaged as a working inline comparison.
+  grep -Fq 'cutefish::ui::wayland::ColorPair::parentCommitting()' <<<"$symbols"
 }
