@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Keep the two os-medusa fork pins in sync with their `main` branches.
+# Keep the selected os-medusa fork pins in sync with their `main` branches.
 #
 # Only packages listed below track Medusa forks.
-# Every other package stays on its official upstream pin.
+# Every other package stays on its official upstream source pin. A Framework
+# pin change additionally bumps the package release of its rebuild cohort.
 #
 # Both the full commit pin and pkgver change together: the build workflow
 # reuses a cached package when pkgver/pkgrel are unchanged. pkgver gains an
@@ -23,6 +24,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DRY_RUN="${DRY_RUN:-0}"
 CHANGED=false
+declare -A SOURCE_BUMPED=()
 
 api_get() {
   local url="$1"
@@ -47,8 +49,9 @@ except Exception:
     pass' 2>/dev/null || true
 }
 
-# Only these forks are ever touched.
+# Only these forks track main automatically.
 TARGETS=(
+  "cutefish-framework|os-medusa/cutefish-framework"
   "cutefish-compositor|os-medusa/cutefish-compositor"
   "cutefish-core|os-medusa/cutefish-core"
   "cutefish-filemanager|os-medusa/filemanager"
@@ -107,6 +110,7 @@ PY
   fi
 
   echo "  NEW: ${latest:0:8} (was ${pin:0:8})"
+  SOURCE_BUMPED[$pkg]=true
   if [ "$DRY_RUN" = "1" ]; then
     continue
   fi
@@ -163,6 +167,52 @@ PY
   echo "  bumped to pkgver=${newver}"
   CHANGED=true
 done
+
+# A changed Framework may alter binary compatibility even without a SONAME
+# change. Ensure every dependent recipe receives a fresh package file name.
+# A consumer with its own new source pkgver already receives a fresh version.
+# Use the same cohort as the publication gate.
+if [[ ${SOURCE_BUMPED[cutefish-framework]:-} == true ]]; then
+  python3 - "$ROOT" "$DRY_RUN" "${!SOURCE_BUMPED[@]}" <<'PYTHON'
+import os, re, runpy, stat, sys, tempfile
+from pathlib import Path
+
+root = Path(sys.argv[1])
+dry_run = sys.argv[2] == "1"
+source_bumped = set(sys.argv[3:])
+cohort = runpy.run_path(root / "ci/verify-display-release.py")["COHORT"]
+planned = []
+
+# Validate the whole remaining cohort before editing any pkgrel.
+for pkg in sorted(cohort - source_bumped):
+    path = root / "packaging" / pkg / "PKGBUILD"
+    text = path.read_text(encoding="utf-8")
+    releases = re.findall(r"^pkgrel=(\d+)$", text, re.M)
+    if len(releases) != 1 or len(re.findall(r"^pkgrel=", text, re.M)) != 1:
+        sys.exit(f"{pkg}: expected exactly one integer pkgrel")
+    old = int(releases[0])
+    new = old + 1
+    updated = re.sub(r"^pkgrel=\d+$", f"pkgrel={new}", text, count=1, flags=re.M)
+    planned.append((pkg, path, updated, old, new))
+
+for pkg, path, updated, old, new in planned:
+    print(f"  {pkg}: Framework rebuild pkgrel {old} -> {new}" +
+          (" (dry run)" if dry_run else ""))
+    if dry_run:
+        continue
+    mode = stat.S_IMODE(path.stat().st_mode)
+    fd, tmp = tempfile.mkstemp(prefix=".PKGBUILD.", dir=path.parent, text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(updated)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+PYTHON
+fi
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "changed=${CHANGED}" >> "$GITHUB_OUTPUT"

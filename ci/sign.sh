@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source ci/packages.sh
+python3 ci/verify-display-release.py incoming/status.tsv
 export GNUPGHOME
 GNUPGHOME=$(mktemp -d /dev/shm/cutefish.XXXXXXXX)
 trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT

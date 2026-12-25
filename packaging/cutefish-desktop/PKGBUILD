@@ -1,13 +1,13 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-desktop
 pkgver=1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Cutefish desktop environment for Arch Linux (metapackage)"
 arch=('any')
 url="https://github.com/repo-medusa/cutefish"
 license=('GPL-3.0-or-later')
 depends=(
-  'cutefish-toolkit' 'cutefish-framework' 'cutefish-core' 'cutefish-compositor' 'cutefish-dm'
+  'cutefish-toolkit' 'cutefish-framework>=1.0.1.r3adf9020' 'cutefish-core' 'cutefish-compositor' 'cutefish-dm'
   'cutefish-qt-plugins' 'cutefish-icon-theme' 'cutefish-wallpapers' 'cutefish-filemanager'
   'cutefish-terminal' 'cutefish-settings' 'cutefish-system-monitor' 'cutefish-text-editor'
   'cutefish-calculator' 'cutefish-clock' 'cutefish-disk-utility' 'cutefish-preview'

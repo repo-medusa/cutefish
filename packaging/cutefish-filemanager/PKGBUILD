@@ -1,14 +1,14 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-filemanager
 pkgver=1.0.3.r77659423
-pkgrel=1
+pkgrel=2
 pkgdesc="Cutefish file manager"
 arch=('x86_64')
 url="https://github.com/os-medusa/filemanager"
 license=('BSD-3-Clause')
 # lzfse and the archive libraries are linked at run time, not only built against.
 depends=(
-  'cutefish-toolkit' 'cutefish-framework' 'udisks2' 'fuse3'
+  'cutefish-toolkit' 'cutefish-framework>=1.0.1.r3adf9020' 'udisks2' 'fuse3'
   'lzfse' 'libarchive' 'libzip' 'bzip2' 'xz'
     'icu'
   'systemd-libs'

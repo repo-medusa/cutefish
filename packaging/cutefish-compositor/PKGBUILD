@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-compositor
-pkgver=1.0.8.re6f5c43e
+pkgver=1.0.9.r9db05e3a
 pkgrel=1
 pkgdesc="Cutefish Wayland compositor and shell"
 arch=('x86_64')
@@ -11,10 +11,11 @@ license=('BSD-3-Clause')
 # against directly, which makedepends alone would not install for a user.
 depends=(
   'cutefish-toolkit'
-  'cutefish-framework'
+  'cutefish-framework>=1.0.1.r3adf9020'
   'xorg-xwayland'
   'seatd'
   'libdrm'
+  'lcms2>=2.12'
   'libinput'
   'libxkbcommon'
   'libglvnd'
@@ -33,12 +34,12 @@ makedepends=(
   'cutefish-core>=1.0.1.r826d2bf6'
   'cmake' 'cutefish-framework' 'cutefish-toolkit' 'fontconfig' 'freetype2' 'git' 'harfbuzz'
   'icu' 'libdrm' 'libglvnd' 'libinput' 'libpipewire' 'libxcb' 'libxkbcommon' 'mesa' 'ninja'
-  'pam' 'pkgconf' 'seatd' 'systemd-libs' 'wayland' 'wayland-protocols'
+  'pam' 'pkgconf' 'seatd' 'systemd-libs' 'wayland' 'wayland-protocols>=1.47'
 )
 optdepends=(
   'appmenu-gtk-module: GTK applications in the global menu bar'
 )
-source=("git+https://github.com/os-medusa/cutefish-compositor.git#commit=e6f5c43e3d4bf772a574af28801e6d5046f64766"
+source=("git+https://github.com/os-medusa/cutefish-compositor.git#commit=9db05e3af0eb8fe293f9a9e6cb6b81e433aee0c3"
         "fix-drm-enumeration-fallback.patch")
 sha256sums=('SKIP'
             '31a83c2e3b4def74ebea83e9b442e62bc8ef6e8e72bd456b3576cd73112420d1')
@@ -61,6 +62,9 @@ build() {
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_TESTING=OFF
   cmake --build build
+  # Do not silently publish an otherwise successful v1/no-colour configuration.
+  grep -Eq '^#define WP_COLOR_MANAGER_V1_GET_IMAGE_DESCRIPTION_SINCE_VERSION[[:space:]]+2$' \
+    build/wayland-protocols/color-management-v1-server-protocol.h
 }
 
 package() {

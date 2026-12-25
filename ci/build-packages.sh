@@ -2,7 +2,7 @@
 set -euo pipefail
 cd /src
 source ci/packages.sh
-pacman -Syu --needed --noconfirm base-devel sudo git
+pacman -Syu --needed --noconfirm base-devel sudo git python
 useradd -m builder
 echo 'builder ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/builder
 chmod 440 /etc/sudoers.d/builder
@@ -77,4 +77,5 @@ for pkg in "${packages[@]}"; do
   rm -rf "/home/builder/$pkg"
   echo "::endgroup::"
 done
+python ci/verify-display-release.py --installed /out/status.tsv
 (( published > 0 )) || { echo "::error::No packages to publish"; exit 1; }
