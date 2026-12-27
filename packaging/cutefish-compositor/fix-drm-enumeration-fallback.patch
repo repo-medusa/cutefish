@@ -1,8 +1,8 @@
 diff --git a/src/backend/drm/drm_backend.cpp b/src/backend/drm/drm_backend.cpp
-index 8f321eb..987e7a5 100644
+index 6c960bf..53d813b 100644
 --- a/src/backend/drm/drm_backend.cpp
 +++ b/src/backend/drm/drm_backend.cpp
-@@ -153,6 +153,14 @@ bool DrmBackend::open(const std::string &devicePath)
+@@ -180,6 +180,14 @@ bool DrmBackend::open(const std::string &devicePath)
                  candidates.push_back(devices[i]->nodes[DRM_NODE_PRIMARY]);
          }
          drmFreeDevices(devices, count);
@@ -18,20 +18,21 @@ index 8f321eb..987e7a5 100644
  
      if (candidates.empty()) {
 diff --git a/src/backend/drm/drm_selection.cpp b/src/backend/drm/drm_selection.cpp
-index 41e9990..c68683c 100644
+index 726ca9b..2c2e882 100644
 --- a/src/backend/drm/drm_selection.cpp
 +++ b/src/backend/drm/drm_selection.cpp
-@@ -5,6 +5,9 @@
+@@ -5,7 +5,10 @@
  #include "backend/drm/drm_selection.h"
  
  #include <algorithm>
 +#include <filesystem>
+ #include <limits>
 +#include <string>
 +#include <system_error>
+ #include <tuple>
  #include <utility>
  
- #include <xf86drm.h>
-@@ -45,6 +48,21 @@ std::vector<std::string> orderDisplayDevices(const std::vector<DrmDeviceCandidat
+@@ -47,6 +50,21 @@ std::vector<std::string> orderDisplayDevices(const std::vector<DrmDeviceCandidat
      return paths;
  }
  
@@ -54,10 +55,10 @@ index 41e9990..c68683c 100644
  {
      if (!modes || count <= 0)
 diff --git a/src/backend/drm/drm_selection.h b/src/backend/drm/drm_selection.h
-index a514ad2..061297b 100644
+index 8067ca9..edfff00 100644
 --- a/src/backend/drm/drm_selection.h
 +++ b/src/backend/drm/drm_selection.h
-@@ -53,6 +53,12 @@ struct DrmDeviceCandidate {
+@@ -64,6 +64,12 @@ struct DrmDeviceCandidate {
  // The boot display first, then the preferred drivers, then enumeration order.
  std::vector<std::string> orderDisplayDevices(const std::vector<DrmDeviceCandidate>& candidates);
  
@@ -71,7 +72,7 @@ index a514ad2..061297b 100644
  
  std::string connectorName(uint32_t type, uint32_t typeId);
 diff --git a/tests/drm_selection_test.cpp b/tests/drm_selection_test.cpp
-index 6716e8f..2d67d82 100644
+index ffcf918..6aea26f 100644
 --- a/tests/drm_selection_test.cpp
 +++ b/tests/drm_selection_test.cpp
 @@ -5,6 +5,7 @@
@@ -82,9 +83,9 @@ index 6716e8f..2d67d82 100644
  
  using namespace cutefish::backend;
  
-@@ -205,3 +206,28 @@ TEST(DrmSelection, NamesConnectors)
-     EXPECT_EQ(connectorName(DRM_MODE_CONNECTOR_VIRTUAL, 1), std::string("Virtual-1"));
-     EXPECT_EQ(connectorName(DRM_MODE_CONNECTOR_HDMIA, 2), std::string("HDMI-A-2"));
+@@ -284,3 +285,28 @@ TEST(DrmSelection, StartupLowerRefreshRetainsDimensionsAndProgressiveFlags)
+     const auto lower = panelMode(120000);
+     EXPECT_FALSE(startupLowerRefreshMode({interlaced, lower}, interlaced));
  }
 +
 +TEST(DrmSelection, ScanDrmNodesReturnsCardNodesInNumericOrder)
