@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-compositor
-pkgver=1.0.16.r10f328c6
+pkgver=1.0.17.r6bddaa24
 pkgrel=1
 pkgdesc="Cutefish Wayland compositor and shell"
 arch=('x86_64')
@@ -38,7 +38,7 @@ makedepends=(
 optdepends=(
   'appmenu-gtk-module: GTK applications in the global menu bar'
 )
-source=("git+https://github.com/os-medusa/cutefish-compositor.git#commit=10f328c6fff15988c3ec951a29e4cba0bff2b512"
+source=("git+https://github.com/os-medusa/cutefish-compositor.git#commit=6bddaa24dadb1de921aded1cfb9ff3f4a48c47bf"
         "fix-drm-enumeration-fallback.patch")
 sha256sums=('SKIP'
             '2148b25ee816b6e70f8a845e9fdd8775182d271ee15c8111bdef5a911c8b3f2c')
