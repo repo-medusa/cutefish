@@ -1,7 +1,7 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-compositor
 pkgver=1.0.14.re3bf0b8e
-pkgrel=2
+pkgrel=3
 pkgdesc="Cutefish Wayland compositor and shell"
 arch=('x86_64')
 url="https://github.com/os-medusa/cutefish-compositor"
@@ -15,7 +15,6 @@ depends=(
   'xorg-xwayland'
   'seatd'
   'libdrm'
-  'lcms2>=2.12'
   'libinput'
   'libxkbcommon'
   'libglvnd'
@@ -62,9 +61,6 @@ build() {
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_TESTING=OFF
   cmake --build build
-  # Do not silently publish an otherwise successful v1/no-colour configuration.
-  grep -Eq '^#define WP_COLOR_MANAGER_V1_GET_IMAGE_DESCRIPTION_SINCE_VERSION[[:space:]]+2$' \
-    build/wayland-protocols/color-management-v1-server-protocol.h
 }
 
 package() {

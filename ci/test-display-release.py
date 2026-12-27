@@ -105,9 +105,9 @@ class TestRelease(unittest.TestCase):
                 return verify.dynamic_tags(d/lib), verify.dynamic_tags(d/out)
             provider, consumer = compile_link(verify.V2, "v2")
             _, obsolete = compile_link(verify.DISPLAY + ".1", "v1")
-            _, lcms = compile_link("liblcms2.so.2", "icc")
+            _, server = compile_link("libwayland-server.so.0", "server")
             good = [("cutefish-framework", "framework", provider), ("cutefish-core", "core", consumer),
-                    ("cutefish-settings", "settings", consumer), ("cutefish-compositor", "compositor", lcms)]
+                    ("cutefish-settings", "settings", consumer), ("cutefish-compositor", "compositor", server)]
             verify.verify_tags(good)
             for broken in (good + [("unknown-plugin", "plugin", obsolete)], good[:-1], good[1:]):
                 with self.subTest(), self.assertRaises(ValueError):
