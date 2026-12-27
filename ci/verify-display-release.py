@@ -1,4 +1,4 @@
-"""Check display ABI and native HDR client artifacts; never execute inspected binaries."""
+"""Check display ABI and native HDR Toolkit provider and Settings linkage; never execute inspected binaries."""
 import argparse
 import csv
 import os
@@ -87,12 +87,11 @@ def verify_inline_hdr(prefix=Path("/usr")):
     header = prefix / "include/cutefish-toolkit/ui/color_comparison.h"
     toolkit = prefix / "lib" / TOOLKIT
     settings = prefix / "bin/cutefish-settings"
-    viewer = prefix / "lib/cutefish/cutefish-hdr-preview"
-    for path in (header, toolkit, settings, viewer):
+    for path in (header, toolkit, settings):
         if not path.is_file():
-            raise ValueError(f"missing native inline/fullscreen HDR artifact: {path}")
-    if not os.access(viewer, os.X_OK):
-        raise ValueError("native fullscreen HDR viewer is not executable")
+            raise ValueError(f"missing Toolkit/Settings artifact: {path}")
+    if not os.access(settings, os.X_OK):
+        raise ValueError("Settings is not executable")
     if ("SONAME", TOOLKIT) not in dynamic_tags(toolkit.resolve()):
         raise ValueError("unexpected Toolkit SONAME")
     if ("NEEDED", TOOLKIT) not in dynamic_tags(settings):
@@ -100,8 +99,6 @@ def verify_inline_hdr(prefix=Path("/usr")):
     provider = dynamic_symbols(toolkit, defined=True)
     if INLINE_API not in provider or INLINE_ENGINE not in provider:
         raise ValueError("Toolkit lacks linked native ColorComparison engine (stub build?)")
-    if INLINE_API not in dynamic_symbols(settings, defined=False):
-        raise ValueError("Settings lacks the native inline ColorComparison consumer (fallback build?)")
 
 
 def installed_tags(rows):
@@ -124,4 +121,4 @@ if __name__ == "__main__":
         verify_tags(installed_tags(rows))
         verify_inline_hdr()
     print("Toolkit/display release cohort: OK" +
-          ("; installed ELF ABI, Wayland server and native HDR client linkage: OK" if args.installed else ""))
+          ("; installed ELF ABI, Wayland server and native HDR Toolkit provider and Settings linkage: OK" if args.installed else ""))

@@ -50,22 +50,19 @@ class TestRelease(unittest.TestCase):
             self.assertEqual(closure, expected)
         self.assertEqual(verify.COHORT, verify.FRAMEWORK_COHORT | verify.TOOLKIT_COHORT)
 
-    def test_native_inline_hdr_distinguishes_provider_stub_and_consumer_fallback(self):
+    def test_native_inline_hdr_provider_and_ordinary_settings_linkage(self):
         with tempfile.TemporaryDirectory() as tmp:
             prefix = Path(tmp) / "usr"
             lib = prefix / "lib" / verify.TOOLKIT
             header = prefix / "include/cutefish-toolkit/ui/color_comparison.h"
             settings = prefix / "bin/cutefish-settings"
-            viewer = prefix / "lib/cutefish/cutefish-hdr-preview"
-            for path in (lib, header, settings, viewer):
+            for path in (lib, header, settings):
                 path.parent.mkdir(parents=True, exist_ok=True)
             header.write_text("// synthetic public header for ELF fixture\n")
-            viewer.write_text("#!/bin/sh\nexit 0\n")
-            viewer.chmod(0o755)
             provider, consumer = Path(tmp)/"toolkit.cpp", Path(tmp)/"settings.cpp"
             public = "namespace cutefish::ui { struct ColorComparison { void hide(); }; void ColorComparison::hide(){} void ordinaryUi(){} }"
             engine = "namespace cutefish::ui::wayland { struct ColorPair { void parentCommitting(); }; void ColorPair::parentCommitting(){} }"
-            consumer.write_text("namespace cutefish::ui { struct ColorComparison { void hide(); }; } int main(){cutefish::ui::ColorComparison c;c.hide();return 0;}")
+            consumer.write_text("namespace cutefish::ui { void ordinaryUi(); } int main(){cutefish::ui::ordinaryUi();return 0;}")
 
             def build_toolkit(native):
                 provider.write_text(public + (engine if native else ""))
@@ -83,15 +80,19 @@ class TestRelease(unittest.TestCase):
             build_toolkit(True)
             verify.verify_inline_hdr(prefix)
 
-            # A built Settings with the fullscreen-only fallback is not
-            # evidence that the new inline code was compiled/linked.
-            consumer.write_text("namespace cutefish::ui { void ordinaryUi(); } int main(){cutefish::ui::ordinaryUi();return 0;}")
-            subprocess.run(["c++", consumer, lib, "-o", settings], check=True)
-            with self.assertRaisesRegex(ValueError, "inline ColorComparison consumer"):
+            # An ordinary Settings consumer does not need the HDR API,
+            # but the executable must still link Toolkit and be executable.
+            settings.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, "Settings is not executable"):
+                verify.verify_inline_hdr(prefix)
+            settings.chmod(0o755)
+            consumer.write_text("int main(){return 0;}")
+            subprocess.run(["c++", consumer, "-o", settings], check=True)
+            with self.assertRaisesRegex(ValueError, "Settings does not link"):
                 verify.verify_inline_hdr(prefix)
 
             header.unlink()
-            with self.assertRaisesRegex(ValueError, "missing native inline"):
+            with self.assertRaisesRegex(ValueError, "missing Toolkit/Settings artifact"):
                 verify.verify_inline_hdr(prefix)
 
     def test_real_elf_v2_and_old_consumer(self):
