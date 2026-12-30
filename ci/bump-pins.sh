@@ -49,12 +49,12 @@ except Exception:
     pass' 2>/dev/null || true
 }
 
-# Track official and test compositor sources independently.
+# Keep the test compositor pinned to the exact benchmark revision; do not
+# replace it with fork main during a scheduled or manual build.
 TARGETS=(
   "cutefish-toolkit|os-medusa/cutefish-toolkit"
   "cutefish-framework|os-medusa/cutefish-framework"
   "cutefish-compositor|cutefishos/cutefish-compositor"
-  "cutefish-compositor-test|os-medusa/cutefish-compositor"
   "cutefish-core|os-medusa/cutefish-core"
   "cutefish-filemanager|os-medusa/filemanager"
   "cutefish-settings|os-medusa/settings"

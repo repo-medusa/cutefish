@@ -26,13 +26,15 @@ The 27 packages below are listed in dependency order. Most correspond to one of 
 | `cutefish-desktop` | This repository | Metapackage for the desktop suite |
 | `cutefish-computer-use` | cutefish-computer-use | Rust MCP server that lets agents control the desktop |
 | `cutefish-installer` | cutefish-installer | System installer |
-| `cutefish-compositor-test` | os-medusa/cutefish-compositor | Medusa test compositor, same files and session |
+| `cutefish-compositor-test` | os-medusa/cutefish-compositor | Medusa PR #252 test compositor, same files and session |
 
-A normal `sudo pacman -Syu` upgrades the previously installed `cutefish-compositor` package to upstream. Upstream does not yet include the fork-specific native keyboard layout support. To keep using the Medusa build, explicitly select:
+A normal `sudo pacman -Syu` upgrades the previously installed `cutefish-compositor` package to upstream. For controlled measurements, explicitly select the Medusa test build:
 
 ```bash
 sudo pacman -Syu cutefish-compositor-test
 ```
+
+For comparable measurements the expected versions are `1.0.23.rf1c5c57c-1` (upstream) and `1.0.23.rf46b35e5-1` (PR #252). Both are built without distribution patches; the test source is pinned manually, not tracked from fork `main`. Check actual package versions before each run; dependency changes may require rebuilding. Separate fork features, such as native keyboard layouts, are not part of this PR build.
 
 Switch back with `sudo pacman -Syu cutefish-compositor`. Confirm replacing the conflicting package and restart the session. The variants cannot be installed together; the other desktop dependencies remain installed.
 
@@ -53,7 +55,7 @@ The container writes packages to `/out`, mounted as `incoming/` on the host. For
 
 The `build-packages.yml` workflow uses **incremental builds by default** on pushes to `main`, scheduled runs and manual runs. With `INCREMENTAL=true`, it reuses a published package if the expected filename matches and the signature verifies. Select **Force rebuild** when starting a manual run to rebuild every package.
 
-The daily job checks the pinned commits for Toolkit, Framework, both compositor variants, Core, File Manager and Settings. It commits any changes and skips the build if the pins are unchanged and the published revision already matches `main`.
+The daily job checks the pinned commits for Toolkit, Framework, the upstream compositor, Core, File Manager and Settings. It commits any changes and skips the build if the pins are unchanged and the published revision already matches `main`.
 
 Toolkit, Framework and their dependent packages are published together: every member must be built or reused at the exact recipe version. The pre-publication gate checks the display-client SONAME 2, rejects stale ELF dependencies, requires Little CMS in the compositor, the native inline HDR engine and header in Toolkit, its consumer in Settings, and the fullscreen HDR viewer. The public API alone in a stub build is not enough. If this gate fails, the previous published repository stays in place. Changing a Toolkit or Framework source pin increments pkgrel for its direct/transitive runtime and build dependency cohort. When both change, the union is bumped once; members with a source bump already get a new pkgver.
 
@@ -247,14 +249,8 @@ cutefish.session: critical: Compositor did not confirm startup
 
 The compositor could not find a graphics device. On Hyper-V, `hyperv_drm` uses VMBus rather than PCI. When libdrm scans sysfs without udev, `drmGetDevices2()` may return no devices.
 
-The `cutefish-compositor-test` package retains the patch that scans `/dev/dri/card*` if enumeration returns nothing. If needed for Hyper-V, select the test build and check its version:
-
-```bash
-sudo pacman -Syu cutefish-compositor-test
-pacman -Q cutefish-compositor-test
-```
-
-With upstream, try specifying the device explicitly:
+For an exact comparison with upstream, the PR #252 test build does not
+apply the Hyper-V workaround. If enumeration returns no devices, specify the device explicitly:
 
 ```bash
 cutefish-compositor --drm-device /dev/dri/card1
@@ -376,7 +372,7 @@ The public key is available on [GitHub Pages](https://repo-medusa.github.io/cute
 - [x] Publish to [GitHub Pages](https://repo-medusa.github.io/cutefish/).
 - [x] Publish the GPG public key as `cutefish-key.asc` at the site root.
 - [x] Sign `cutefish.db` and `cutefish.files` and enforce `SigLevel = Required`.
-- [x] Support Hyper-V and VMBus by scanning `/dev/dri/card*` when `drmGetDevices2()` finds no devices.
+- [x] Prepare the Hyper-V/VMBus `/dev/dri/card*` fallback patch (not applied to comparison builds).
 - [x] Package `cutefish-computer-use`, the Rust MCP server.
 - [x] Package `cutefish-installer`, the system installer.
 - [ ] Package `cutefish-webkit`. A full WebKit build takes about 13 CPU hours, which is impractical for the current CI setup.

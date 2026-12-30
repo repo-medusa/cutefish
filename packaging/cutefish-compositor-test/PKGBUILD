@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-compositor-test
-pkgver=1.0.22.rb7973470
+pkgver=1.0.23.rf46b35e5
 pkgrel=1
 pkgdesc="Medusa test build of the Cutefish Wayland compositor and shell"
 arch=('x86_64')
@@ -40,19 +40,10 @@ makedepends=(
 optdepends=(
   'appmenu-gtk-module: GTK applications in the global menu bar'
 )
-source=("git+https://github.com/os-medusa/cutefish-compositor.git#commit=b7973470ade263df518a9bc1d43fc222c4c59199"
-        "fix-drm-enumeration-fallback.patch")
-sha256sums=('SKIP'
-            '2148b25ee816b6e70f8a845e9fdd8775182d271ee15c8111bdef5a911c8b3f2c')
-
-prepare() {
-  cd "cutefish-compositor"
-  # drmGetDevices2() returns nothing for a display driver that is not on the PCI
-  # bus, and the compositor then gives up with "No DRM devices found".  Hyper-V
-  # guests hit this: hyperv_drm lives on VMBus.  Without the fallback the session
-  # starts and dies, leaving a black screen with a blinking cursor.
-  patch -Np1 -i "${srcdir}/fix-drm-enumeration-fallback.patch"
-}
+# Exact PR #252 benchmark source, without distribution patches. Update this pin
+# explicitly to preserve the source revision across scheduled rebuilds.
+source=("git+https://github.com/os-medusa/cutefish-compositor.git#commit=f46b35e520a74d7b33875bb51e043443a809ed95")
+sha256sums=('SKIP')
 
 build() {
   cd "cutefish-compositor"
