@@ -17,6 +17,7 @@ TRACKED = {
     "cutefish-toolkit": "os-medusa/cutefish-toolkit",
     "cutefish-framework": "os-medusa/cutefish-framework",
     "cutefish-compositor": "cutefishos/cutefish-compositor",
+    "cutefish-compositor-test": "os-medusa/cutefish-compositor",
     "cutefish-core": "os-medusa/cutefish-core",
     "cutefish-filemanager": "os-medusa/filemanager",
     "cutefish-settings": "os-medusa/settings",
@@ -113,13 +114,14 @@ print(json.dumps({"sha": json.loads(os.environ["FAKE_PINS"])[slug]}))
         self.assertNotIn("cutefish-settings: Toolkit rebuild pkgrel", out)
         self.assertEqual(self.snapshot(), self.original)
 
-    def test_test_compositor_keeps_benchmark_pin_when_main_changes(self):
-        self.pins["os-medusa/cutefish-compositor"] = "2" * 40
-        out = self.plan(("cutefish-compositor",))
-        after = self.snapshot()
-        self.assertNotIn("cutefish-compositor-test", out)
-        self.assertEqual({name for name in after if after[name] != self.original[name]},
-                         {"cutefish-compositor"})
+    def test_compositor_pins_advance_independently(self):
+        for pkg in ("cutefish-compositor", "cutefish-compositor-test"):
+            before = self.snapshot()
+            self.plan((pkg,))
+            after = self.snapshot()
+            self.assertEqual({name for name in after if after[name] != before[name]}, {pkg})
+            # Subsequent fixture requests retain the now-current source pin.
+            self.pins[TRACKED[pkg]] = "1" * 40
 
     def test_another_pin_change_alone_does_not_bump_cohort(self):
         self.plan(("cutefish-core",))
