@@ -8,7 +8,7 @@ Cutefish можно установить рядом с текущим рабоч
 
 ## Пакеты
 
-Ниже перечислены 26 пакетов в порядке сборки с учётом зависимостей. Большинство из них соответствуют отдельным проектам CMake в апстриме. Всего таких проектов 22. Библиотеку `lzfse` мы упаковываем отдельно.
+Ниже перечислены 27 пакетов в порядке сборки с учётом зависимостей. Большинство из них соответствуют отдельным проектам CMake в апстриме. Всего таких проектов 22. Библиотеку `lzfse` мы упаковываем отдельно.
 
 | Пакет | Источник | Назначение |
 |---|---|---|
@@ -19,13 +19,22 @@ Cutefish можно установить рядом с текущим рабоч
 | `cutefish-icon-theme` / `-wallpapers` / `-plymouth-theme` | icons / wallpapers / plymouth-theme | Значки, обои и тема загрузочного экрана |
 | `cutefish-core` | cutefish-core | Службы сеанса и D-Bus |
 | `cutefish-qt-plugins` | qt-plugins | Плагин платформенной темы Qt 6 |
-| `cutefish-compositor` | os-medusa/cutefish-compositor | Композитор Wayland. Устанавливает `wayland-sessions/cutefish-wayland.desktop` |
+| `cutefish-compositor` | cutefishos/cutefish-compositor | Композитор Wayland из upstream (по умолчанию) |
 | `cutefish-dm` | cutefish-dm | Менеджер входа. Конфигурации PAM и sysusers поставляются из этого репозитория |
 | `cutefish-filemanager` / `-terminal` / `-settings` / `-system-monitor` / `-text-editor` / `-calculator` / `-clock` / `-disk-utility` / `-preview` / `-video-player` / `-calendar` | Отдельные репозитории, включая os-medusa/settings | Приложения рабочего стола |
 | `xdg-desktop-portal-cutefish` | xdg-desktop-portal-cutefish | Выбор файлов, снимки экрана и демонстрация экрана |
 | `cutefish-desktop` | Этот репозиторий | Метапакет для установки рабочего окружения |
 | `cutefish-computer-use` | cutefish-computer-use | MCP-сервер на Rust, через который агенты управляют рабочим столом |
 | `cutefish-installer` | cutefish-installer | Установщик системы |
+| `cutefish-compositor-test` | os-medusa/cutefish-compositor | Тестовая сборка композитора Medusa, те же файлы и сеанс |
+
+Обычное обновление `sudo pacman -Syu` переведёт ранее установленный пакет `cutefish-compositor` на upstream. В upstream пока нет специфичной для форка поддержки нативных раскладок клавиатуры. Чтобы продолжить использовать сборку Medusa, явно выберите:
+
+```bash
+sudo pacman -Syu cutefish-compositor-test
+```
+
+Вернуться к upstream: `sudo pacman -Syu cutefish-compositor`. Подтвердите замену конфликтующего пакета и перезапустите сеанс. Оба варианта одновременно не устанавливаются; остальные зависимости рабочего стола сохраняются.
 
 ## Сборка пакетов
 
@@ -44,7 +53,7 @@ docker run --rm \
 
 В `build-packages.yml` по умолчанию включена **инкрементальная сборка** при пуше в `main`, по расписанию и при ручном запуске. В режиме `INCREMENTAL=true` готовый пакет используется повторно, если имя файла совпадает с ожидаемым и подпись проходит проверку. Чтобы пересобрать все пакеты, при ручном запуске отметьте **Force rebuild**.
 
-Ежедневное задание проверяет, появились ли новые коммиты Toolkit, Framework, композитора, Core, файлового менеджера и настроек. Если да, оно обновляет закреплённые версии в репозитории. Если версии не изменились и опубликованная ревизия совпадает с `main`, сборка пропускается.
+Ежедневное задание проверяет, появились ли новые коммиты Toolkit, Framework, обоих вариантов композитора, Core, файлового менеджера и настроек. Если да, оно обновляет закреплённые версии в репозитории. Если версии не изменились и опубликованная ревизия совпадает с `main`, сборка пропускается.
 
 Toolkit, Framework и их зависимые компоненты публикуются только вместе: у каждого должна быть собрана или взята из подписанного кеша именно закреплённая версия. Проверка перед публикацией требует SONAME 2 библиотеки дисплея, отсутствие старых ELF-зависимостей, Little CMS в композиторе, заголовок и нативный движок сравнения HDR в Toolkit, использование его API в Settings и наличие полноэкранного HDR-просмотрщика. Публичного API без нативного движка (stub) недостаточно. При провале проверки прежний опубликованный репозиторий остаётся без изменений. При изменении закреплённой версии Toolkit или Framework повышается pkgrel соответствующего набора прямых и транзитивных потребителей, включая сборочные зависимости. Если меняются оба, объединённый набор повышается один раз; пакеты с собственной новой исходной версией уже получают новый pkgver.
 
@@ -182,12 +191,13 @@ sudo pacman -Rns cutefish-desktop
 sudo pacman -R cutefish-desktop
 ```
 
-Можно явно указать и основные компоненты. Перед подтверждением проверьте список удаляемых пакетов:
+Можно явно указать и основные компоненты. Если установлен тестовый композитор, укажите `cutefish-compositor-test` вместо `cutefish-compositor` в следующей команде. Перед подтверждением проверьте список удаляемых пакетов:
 
 ```bash
 sudo pacman -Rns cutefish-desktop cutefish-compositor cutefish-core \
   cutefish-toolkit cutefish-framework cutefish-qt-plugins
 ```
+
 
 Затем удалите секцию `[cutefish]` из `/etc/pacman.conf`.
 
@@ -237,14 +247,14 @@ cutefish.session: critical: Compositor did not confirm startup
 
 Они означают, что композитор не нашёл графическое устройство. В Hyper-V драйвер `hyperv_drm` работает через VMBus, а не PCI. Если libdrm сканирует sysfs без udev, `drmGetDevices2()` может вернуть пустой список.
 
-Начиная с версии `cutefish-compositor` `1.0.r78bcbb9-3`, при пустом списке композитор дополнительно ищет устройства в `/dev/dri/card*`. Обновите систему и проверьте версию пакета:
+В `cutefish-compositor-test` сохранён патч: при пустом списке композитор дополнительно ищет устройства в `/dev/dri/card*`. Если это необходимо для Hyper-V, выберите тестовую сборку и проверьте её версию:
 
 ```bash
-sudo pacman -Syu
-pacman -Q cutefish-compositor
+sudo pacman -Syu cutefish-compositor-test
+pacman -Q cutefish-compositor-test
 ```
 
-В старых версиях можно указать устройство вручную:
+В upstream можно указать устройство вручную:
 
 ```bash
 cutefish-compositor --drm-device /dev/dri/card1
@@ -361,7 +371,7 @@ sudo mv /usr/share/libalpm/hooks/90-packagekit-refresh.hook{,.disabled}
 ## Состояние проекта
 
 - [x] В контейнере CI впервые собраны `lzfse`, `cutefish-icon-theme`, `cutefish-wallpapers` и `cutefish-plymouth-theme` (04.12.2026).
-- [x] В `ci/packages.sh` перечислены 26 пакетов. Скрипт `ci/sign.sh` подписывает и проверяет пакеты и базы.
+- [x] В `ci/packages.sh` перечислены 27 пакетов. Скрипт `ci/sign.sh` подписывает и проверяет пакеты и базы.
 - [x] При инкрементальной сборке подписи `.sig` опубликованных пакетов проверяются перед повторным использованием.
 - [x] Настроена публикация на [GitHub Pages](https://repo-medusa.github.io/cutefish/).
 - [x] Открытый ключ GPG опубликован в корне сайта как `cutefish-key.asc`.

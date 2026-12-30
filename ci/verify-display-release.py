@@ -1,15 +1,19 @@
 """Check display ABI and native HDR Toolkit provider and Settings linkage; never execute inspected binaries."""
 import argparse
 import csv
+import itertools
 import os
 from pathlib import Path
 import re
+from shutil import copyfileobj
 import subprocess
+import tarfile
+import tempfile
 
 # Source pins or pkgrel were rolled together: none may fall back to an old
 # release or disappear. Unrelated packages retain their normal fallback policy.
 FRAMEWORK_COHORT = {"cutefish-" + p for p in (
-    "framework", "core", "compositor", "filemanager", "settings", "preview",
+    "framework", "core", "compositor", "compositor-test", "filemanager", "settings", "preview",
     "dm", "computer-use", "installer", "desktop",
 )}
 # Exact reverse closure over both runtime and build recipe dependencies.
@@ -23,6 +27,7 @@ COHORT = FRAMEWORK_COHORT | TOOLKIT_COHORT
 DISPLAY = "libcutefish-display-client.so"
 V2 = DISPLAY + ".2"
 TOOLKIT = "libcutefish-toolkit.so.1"
+TEST_COMPOSITOR = "cutefish-compositor-test"
 INLINE_API = "cutefish::ui::ColorComparison::hide()"
 INLINE_ENGINE = "cutefish::ui::wayland::ColorPair::parentCommitting()"
 
@@ -68,9 +73,10 @@ def verify_tags(catalog):
             # implementation. Keep a real compositor linkage check without
             # requiring capabilities absent from its current source tree.
             if (tag == "NEEDED" and lib.startswith("libwayland-server.so.")
-                    and package == "cutefish-compositor"):
+                    and package in {"cutefish-compositor", TEST_COMPOSITOR}):
                 found.add(package)
-    required = {"cutefish-framework", "cutefish-core", "cutefish-settings", "cutefish-compositor"}
+    required = {"cutefish-framework", "cutefish-core", "cutefish-settings",
+                "cutefish-compositor", TEST_COMPOSITOR}
     if required - found:
         raise ValueError("missing expected display ABI/Wayland server ELF evidence for " + ", ".join(sorted(required - found)))
 
@@ -103,22 +109,78 @@ def verify_inline_hdr(prefix=Path("/usr")):
 
 def installed_tags(rows):
     for package, state in rows.items():
-        if state == "failed":
+        if state == "failed" or package == TEST_COMPOSITOR:
             continue
         paths = subprocess.check_output(["pacman", "-Qql", package], encoding="utf8").splitlines()
         for path in paths:
             yield package, path, dynamic_tags(Path(path))
 
 
+def test_package_tags(archive):
+    """Read the alternate package without unpacking its files onto the host."""
+    prefix, suffix = TEST_COMPOSITOR + "-", "-x86_64.pkg.tar.zst"
+    if not archive.name.startswith(prefix) or not archive.name.endswith(suffix):
+        raise ValueError(f"{archive}: unexpected test package filename")
+    version = archive.name[len(prefix):-len(suffix)]
+    with tempfile.TemporaryDirectory() as directory:
+        directory = Path(directory)
+        tar = directory / "package.tar"
+        with tar.open("wb") as output:
+            subprocess.run(["zstd", "-d", "-c", "--", archive], stdout=output, check=True)
+        elf = directory / "elf"
+        found_info = found_compositor = False
+        with tarfile.open(tar, mode="r:") as package:
+            for member in package:
+                if not member.isfile():
+                    continue
+                name = member.name.removeprefix("./")
+                with package.extractfile(member) as source:
+                    if name == ".PKGINFO":
+                        if found_info:
+                            raise ValueError(f"{archive}: duplicate package metadata")
+                        fields = {}
+                        for line in source.read().decode("utf8").splitlines():
+                            key, separator, value = line.partition(" = ")
+                            if separator:
+                                fields.setdefault(key, []).append(value)
+                        if fields.get("pkgname") != [TEST_COMPOSITOR]:
+                            raise ValueError(f"{archive}: not {TEST_COMPOSITOR}")
+                        if (fields.get("pkgver") != [version]
+                                or "cutefish-compositor=" + version not in fields.get("provides", [])
+                                or "cutefish-compositor" not in fields.get("conflict", [])
+                                or fields.get("replaces")):
+                            raise ValueError(f"{archive}: missing alternative package metadata")
+                        found_info = True
+                        continue
+                    magic = source.read(4)
+                    if magic != b"\x7fELF":
+                        continue
+                    with elf.open("wb") as output:
+                        output.write(magic)
+                        copyfileobj(source, output)
+                    tags = dynamic_tags(elf)
+                    if name == "usr/bin/cutefish-compositor":
+                        if not any(tag == "NEEDED" and lib.startswith("libwayland-server.so.")
+                                   for tag, lib in tags):
+                            raise ValueError(f"{archive}: compositor lacks Wayland server linkage")
+                        found_compositor = True
+                    yield TEST_COMPOSITOR, name, tags
+        if not found_info or not found_compositor:
+            raise ValueError(f"{archive}: missing metadata or compositor executable")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", action="store_true", help="inspect the just-built Arch package set")
+    parser.add_argument("--test-package", type=Path, help="uninstalled alternative package archive")
     parser.add_argument("status", type=Path)
     args = parser.parse_args()
     with args.status.open() as f:
         rows = check_status(f)
     if args.installed:
-        verify_tags(installed_tags(rows))
+        if args.test_package is None:
+            parser.error("--installed requires --test-package")
+        verify_tags(itertools.chain(installed_tags(rows), test_package_tags(args.test_package)))
         verify_inline_hdr()
     print("Toolkit/display release cohort: OK" +
-          ("; installed ELF ABI, Wayland server and native HDR Toolkit provider and Settings linkage: OK" if args.installed else ""))
+          ("; ELF ABI, both Wayland compositors and native HDR Toolkit provider and Settings linkage: OK" if args.installed else ""))

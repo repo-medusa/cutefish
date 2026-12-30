@@ -8,7 +8,7 @@ Install Cutefish alongside your existing desktop on **Arch Linux** or an Arch-ba
 
 ## Packages
 
-The 26 packages below are listed in dependency order. Most correspond to one of the 22 upstream CMake projects. We also package `lzfse` separately.
+The 27 packages below are listed in dependency order. Most correspond to one of the 22 upstream CMake projects. We also package `lzfse` separately.
 
 | Package | Source | Purpose |
 |---|---|---|
@@ -19,13 +19,22 @@ The 26 packages below are listed in dependency order. Most correspond to one of 
 | `cutefish-icon-theme` / `-wallpapers` / `-plymouth-theme` | icons / wallpapers / plymouth-theme | Data files only |
 | `cutefish-core` | cutefish-core | Session services and D-Bus |
 | `cutefish-qt-plugins` | qt-plugins | Qt 6 platform theme plugin |
-| `cutefish-compositor` | os-medusa/cutefish-compositor | Wayland compositor. Installs `wayland-sessions/cutefish-wayland.desktop` |
+| `cutefish-compositor` | cutefishos/cutefish-compositor | Upstream Wayland compositor (default) |
 | `cutefish-dm` | cutefish-dm | Login manager with PAM and sysusers configuration supplied by this repository |
 | `cutefish-filemanager` / `-terminal` / `-settings` / `-system-monitor` / `-text-editor` / `-calculator` / `-clock` / `-disk-utility` / `-preview` / `-video-player` / `-calendar` | Individual repositories, including os-medusa/settings | Desktop applications |
 | `xdg-desktop-portal-cutefish` | xdg-desktop-portal-cutefish | File chooser, screenshots and screen sharing |
 | `cutefish-desktop` | This repository | Metapackage for the desktop suite |
 | `cutefish-computer-use` | cutefish-computer-use | Rust MCP server that lets agents control the desktop |
 | `cutefish-installer` | cutefish-installer | System installer |
+| `cutefish-compositor-test` | os-medusa/cutefish-compositor | Medusa test compositor, same files and session |
+
+A normal `sudo pacman -Syu` upgrades the previously installed `cutefish-compositor` package to upstream. Upstream does not yet include the fork-specific native keyboard layout support. To keep using the Medusa build, explicitly select:
+
+```bash
+sudo pacman -Syu cutefish-compositor-test
+```
+
+Switch back with `sudo pacman -Syu cutefish-compositor`. Confirm replacing the conflicting package and restart the session. The variants cannot be installed together; the other desktop dependencies remain installed.
 
 ## Building packages
 
@@ -44,7 +53,7 @@ The container writes packages to `/out`, mounted as `incoming/` on the host. For
 
 The `build-packages.yml` workflow uses **incremental builds by default** on pushes to `main`, scheduled runs and manual runs. With `INCREMENTAL=true`, it reuses a published package if the expected filename matches and the signature verifies. Select **Force rebuild** when starting a manual run to rebuild every package.
 
-The daily job checks the pinned commits for Toolkit, Framework, Compositor, Core, File Manager and Settings. It commits any changes and skips the build if the pins are unchanged and the published revision already matches `main`.
+The daily job checks the pinned commits for Toolkit, Framework, both compositor variants, Core, File Manager and Settings. It commits any changes and skips the build if the pins are unchanged and the published revision already matches `main`.
 
 Toolkit, Framework and their dependent packages are published together: every member must be built or reused at the exact recipe version. The pre-publication gate checks the display-client SONAME 2, rejects stale ELF dependencies, requires Little CMS in the compositor, the native inline HDR engine and header in Toolkit, its consumer in Settings, and the fullscreen HDR viewer. The public API alone in a stub build is not enough. If this gate fails, the previous published repository stays in place. Changing a Toolkit or Framework source pin increments pkgrel for its direct/transitive runtime and build dependency cohort. When both change, the union is bumped once; members with a source bump already get a new pkgver.
 
@@ -182,12 +191,13 @@ To remove only the metapackage and leave its dependencies installed, use `-R`:
 sudo pacman -R cutefish-desktop
 ```
 
-To explicitly remove the core components as well, review the removal list before confirming:
+To explicitly remove the core components as well, use `cutefish-compositor-test` instead of `cutefish-compositor` in the following command if that is the installed variant. Review the removal list before confirming:
 
 ```bash
 sudo pacman -Rns cutefish-desktop cutefish-compositor cutefish-core \
   cutefish-toolkit cutefish-framework cutefish-qt-plugins
 ```
+
 
 Then remove the `[cutefish]` section from `/etc/pacman.conf`.
 
@@ -237,14 +247,14 @@ cutefish.session: critical: Compositor did not confirm startup
 
 The compositor could not find a graphics device. On Hyper-V, `hyperv_drm` uses VMBus rather than PCI. When libdrm scans sysfs without udev, `drmGetDevices2()` may return no devices.
 
-Starting with `cutefish-compositor` release `1.0.r78bcbb9-3`, the compositor falls back to scanning `/dev/dri/card*` if enumeration returns nothing. Update and check the installed version:
+The `cutefish-compositor-test` package retains the patch that scans `/dev/dri/card*` if enumeration returns nothing. If needed for Hyper-V, select the test build and check its version:
 
 ```bash
-sudo pacman -Syu
-pacman -Q cutefish-compositor
+sudo pacman -Syu cutefish-compositor-test
+pacman -Q cutefish-compositor-test
 ```
 
-On older versions, try specifying the device explicitly:
+With upstream, try specifying the device explicitly:
 
 ```bash
 cutefish-compositor --drm-device /dev/dri/card1
@@ -361,7 +371,7 @@ The public key is available on [GitHub Pages](https://repo-medusa.github.io/cute
 ## Project status
 
 - [x] First successful CI container builds: `lzfse`, `cutefish-icon-theme`, `cutefish-wallpapers` and `cutefish-plymouth-theme` (2026-12-04).
-- [x] List 26 packages in `ci/packages.sh`; sign and verify packages and databases with `ci/sign.sh`.
+- [x] List 27 packages in `ci/packages.sh`; sign and verify packages and databases with `ci/sign.sh`.
 - [x] Verify published packages against their `.sig` files before reuse in incremental builds.
 - [x] Publish to [GitHub Pages](https://repo-medusa.github.io/cutefish/).
 - [x] Publish the GPG public key as `cutefish-key.asc` at the site root.

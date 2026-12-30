@@ -6,7 +6,7 @@ packages=(
   cutefish-system-monitor cutefish-text-editor cutefish-calculator
   cutefish-clock cutefish-disk-utility cutefish-preview cutefish-video-player
   cutefish-calendar xdg-desktop-portal-cutefish cutefish-desktop
-  cutefish-computer-use cutefish-installer
+  cutefish-computer-use cutefish-installer cutefish-compositor-test
 )
 
 filename() {

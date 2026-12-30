@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Keep the selected os-medusa fork pins in sync with their `main` branches.
+# Keep the selected source pins in sync with their `main` branches.
 #
-# Only packages listed below track Medusa forks.
-# Every other package stays on its official upstream source pin. Toolkit
+# Only packages listed below track main automatically.
+# Other packages stay on their pinned sources. Toolkit
 # and Framework pin changes additionally bump their reverse-dependency cohorts.
 #
 # Both the full commit pin and pkgver change together: the build workflow
@@ -49,11 +49,12 @@ except Exception:
     pass' 2>/dev/null || true
 }
 
-# Only these forks track main automatically.
+# Track official and test compositor sources independently.
 TARGETS=(
   "cutefish-toolkit|os-medusa/cutefish-toolkit"
   "cutefish-framework|os-medusa/cutefish-framework"
-  "cutefish-compositor|os-medusa/cutefish-compositor"
+  "cutefish-compositor|cutefishos/cutefish-compositor"
+  "cutefish-compositor-test|os-medusa/cutefish-compositor"
   "cutefish-core|os-medusa/cutefish-core"
   "cutefish-filemanager|os-medusa/filemanager"
   "cutefish-settings|os-medusa/settings"

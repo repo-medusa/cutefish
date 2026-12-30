@@ -2,7 +2,7 @@
 set -euo pipefail
 cd /src
 source ci/packages.sh
-pacman -Syu --needed --noconfirm base-devel sudo git python
+pacman -Syu --needed --noconfirm base-devel sudo git python zstd
 useradd -m builder
 echo 'builder ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/builder
 chmod 440 /etc/sudoers.d/builder
@@ -29,13 +29,20 @@ if fetch_signed cutefish.db; then
   done </tmp/previous
 fi
 
+install_package() {
+  local pkg=$1 archive=$2
+  [[ $(pacman -Qqp "$archive") == "$pkg" ]] || return 1
+  # The test compositor installs the same paths as the official one.
+  # Keep the official package installed for other build dependencies.
+  [[ $pkg == cutefish-compositor-test ]] || pacman -U --noconfirm "$archive"
+}
+
 reuse() {
   local pkg=$1 file=$2
   [[ $file == "$pkg-"*.pkg.tar.zst && $file != */* ]] &&
     fetch_signed "$file" &&
-    [[ $(pacman -Qqp "/tmp/$file") == "$pkg" ]] &&
     cp "/tmp/$file" /home/builder/pkgs/ &&
-    pacman -U --noconfirm "/home/builder/pkgs/$file"
+    install_package "$pkg" "/home/builder/pkgs/$file"
 }
 
 build() {
@@ -44,8 +51,7 @@ build() {
     chown -R builder:builder "/home/builder/$pkg" &&
     (cd "/home/builder/$pkg" && sudo -u builder env PKGDEST=/home/builder/pkgs \
       makepkg --syncdeps --noconfirm --nocheck) &&
-    [[ $(pacman -Qqp "/home/builder/pkgs/$file") == "$pkg" ]] &&
-    pacman -U --noconfirm "/home/builder/pkgs/$file"
+    install_package "$pkg" "/home/builder/pkgs/$file"
 }
 
 published=0
@@ -77,5 +83,6 @@ for pkg in "${packages[@]}"; do
   rm -rf "/home/builder/$pkg"
   echo "::endgroup::"
 done
-python ci/verify-display-release.py --installed /out/status.tsv
+python ci/verify-display-release.py --installed \
+  --test-package "/out/$(filename cutefish-compositor-test)" /out/status.tsv
 (( published > 0 )) || { echo "::error::No packages to publish"; exit 1; }

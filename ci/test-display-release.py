@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import subprocess
 import tempfile
+import tarfile
 import unittest
 
 spec = importlib.util.spec_from_file_location("verify", Path(__file__).with_name("verify-display-release.py"))
@@ -95,6 +96,49 @@ class TestRelease(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing Toolkit/Settings artifact"):
                 verify.verify_inline_hdr(prefix)
 
+    def test_alternate_package_archive_uses_real_elf_and_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            provider, consumer = root / "provider.c", root / "consumer.c"
+            provider.write_text("int f(void){return 0;}")
+            consumer.write_text("int f(void);int main(void){return f();}")
+            lib = root / "libwayland-server.so.0"
+            executable = root / "compositor"
+            subprocess.run(["cc", "-shared", "-fPIC", provider, "-Wl,-soname," + lib.name,
+                            "-o", lib], check=True)
+            subprocess.run(["cc", consumer, lib, "-o", executable], check=True)
+            version = "1.0.22.rb7973470-1"
+            info = ("pkgname = cutefish-compositor-test\n"
+                    f"pkgver = {version}\nprovides = cutefish-compositor={version}\n"
+                    "conflict = cutefish-compositor\n")
+
+            def make_package(metadata, binary=True):
+                tar, archive = root / "package.tar", root / f"{verify.TEST_COMPOSITOR}-{version}-x86_64.pkg.tar.zst"
+                with tarfile.open(tar, "w") as package:
+                    item = tarfile.TarInfo(".PKGINFO")
+                    encoded = metadata.encode("utf8")
+                    item.size = len(encoded)
+                    package.addfile(item, io.BytesIO(encoded))
+                    if binary:
+                        package.add(executable, arcname="usr/bin/cutefish-compositor")
+                subprocess.run(["zstd", "-q", "-f", tar, "-o", archive], check=True)
+                return archive
+
+            archive = make_package(info)
+            tags = list(verify.test_package_tags(archive))
+            self.assertEqual(len(tags), 1)
+            self.assertIn(("NEEDED", lib.name), tags[0][2])
+            for metadata, binary in (
+                (info.replace("pkgname = cutefish-compositor-test", "pkgname = cutefish-compositor"), True),
+                (info.replace("conflict = cutefish-compositor", ""), True),
+                (info.replace("provides = ", ""), True),
+                (info + "replaces = cutefish-compositor\n", True),
+                (info.replace(version, "1.0.1.r00000000-1"), True),
+                (info, False),
+            ):
+                with self.subTest(metadata=metadata, binary=binary), self.assertRaises(ValueError):
+                    list(verify.test_package_tags(make_package(metadata, binary)))
+
     def test_real_elf_v2_and_old_consumer(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -108,9 +152,10 @@ class TestRelease(unittest.TestCase):
             _, obsolete = compile_link(verify.DISPLAY + ".1", "v1")
             _, server = compile_link("libwayland-server.so.0", "server")
             good = [("cutefish-framework", "framework", provider), ("cutefish-core", "core", consumer),
-                    ("cutefish-settings", "settings", consumer), ("cutefish-compositor", "compositor", server)]
+                    ("cutefish-settings", "settings", consumer), ("cutefish-compositor", "compositor", server),
+                    (verify.TEST_COMPOSITOR, "compositor", server)]
             verify.verify_tags(good)
-            for broken in (good + [("unknown-plugin", "plugin", obsolete)], good[:-1], good[1:]):
+            for broken in (good + [("unknown-plugin", "plugin", obsolete)], good[:-1], good[:-2] + good[-1:], good[1:]):
                 with self.subTest(), self.assertRaises(ValueError):
                     verify.verify_tags(broken)
 
