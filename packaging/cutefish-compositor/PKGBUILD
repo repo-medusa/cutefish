@@ -1,6 +1,6 @@
 # Maintainer: cutefish-arch maintainers <noreply@example.com>
 pkgname=cutefish-compositor
-pkgver=1.0.23.rf1c5c57c
+pkgver=1.0.24.r28708696
 pkgrel=1
 pkgdesc="Cutefish Wayland compositor and shell"
 arch=('x86_64')
@@ -39,7 +39,7 @@ makedepends=(
 optdepends=(
   'appmenu-gtk-module: GTK applications in the global menu bar'
 )
-source=("git+https://github.com/cutefishos/cutefish-compositor.git#commit=f1c5c57c9e568bedfbdda40887c6b5fcda099dee")
+source=("git+https://github.com/cutefishos/cutefish-compositor.git#commit=287086960172da7b4aa5c9c5cddc8503f209756f")
 sha256sums=('SKIP')
 
 build() {
